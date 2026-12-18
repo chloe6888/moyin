@@ -17,7 +17,6 @@ private const val TAG = "AudioCoachEngine"
 
 data class RecordedClip(
     val file: File,
-    val bytes: ByteArray,
     val durationMs: Long,
     val peakAmplitude: Int
 )
@@ -118,6 +117,7 @@ class AudioCoachEngine(private val context: Context) {
         stopDemo()
         stopPlayback()
         releaseRecorder()
+        cleanupOldRecordings(keepCount = 2)
         return try {
             val outFile = File(context.cacheDir, "moyun_recording_${System.currentTimeMillis()}.m4a")
             val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -170,11 +170,9 @@ class AudioCoachEngine(private val context: Context) {
         return try {
             recorder.stop()
             releaseRecorder()
-            val bytes = if (file.exists()) file.readBytes() else ByteArray(0)
             Result.success(
                 RecordedClip(
                     file = file,
-                    bytes = bytes,
                     durationMs = duration,
                     peakAmplitude = peakAmplitudeRecorded
                 )
@@ -231,6 +229,20 @@ class AudioCoachEngine(private val context: Context) {
         }
         mediaPlayer = null
         _isPlayingUserAudio.value = false
+    }
+
+    private fun cleanupOldRecordings(keepCount: Int) {
+        try {
+            val files = context.cacheDir.listFiles { _, name ->
+                name.startsWith("moyun_recording_") && name.endsWith(".m4a")
+            } ?: return
+            if (files.size <= keepCount) return
+            files.sortedByDescending { it.lastModified() }
+                .drop(keepCount)
+                .forEach { it.delete() }
+        } catch (e: Exception) {
+            Log.w(TAG, "cleanupOldRecordings skipped", e)
+        }
     }
 
     private fun releaseRecorder() {

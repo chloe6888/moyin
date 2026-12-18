@@ -4,6 +4,7 @@ import com.example.data.local.DailyChallengeLogEntity
 import com.example.data.model.PhoneticCategory
 import com.example.data.model.PracticeItem
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
@@ -62,6 +63,23 @@ object DailyChallengeEngine {
     fun todayDayKey(nowMillis: Long = System.currentTimeMillis()): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMillis))
 
+    fun startOfDayMillis(nowMillis: Long = System.currentTimeMillis()): Long {
+        return Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    fun previousDayMillis(referenceMillis: Long): Long {
+        return Calendar.getInstance().apply {
+            timeInMillis = referenceMillis
+            add(Calendar.DAY_OF_YEAR, -1)
+        }.timeInMillis
+    }
+
     fun formatDisplayDate(nowMillis: Long = System.currentTimeMillis()): String =
         SimpleDateFormat("yyyy年M月d日 EEEE", Locale.SIMPLIFIED_CHINESE).format(Date(nowMillis))
 
@@ -118,7 +136,6 @@ object DailyChallengeEngine {
 
         val completedLogs = logs.filter { it.completed }
         val challengeStreak = computeConsecutiveDayStreak(completedLogs.map { it.dayKey }.toSet(), nowMillis)
-        val effectiveStreak = maxOf(challengeStreak, if (todayLog?.completed == true) maxOf(1, practiceStreakDays) else challengeStreak)
 
         val bestAvg = completedLogs.maxOfOrNull { log ->
             val scores = listOf(log.stage1Score, log.stage2Score, log.stage3Score).filter { it >= 0 }
@@ -129,7 +146,7 @@ object DailyChallengeEngine {
             dayKey = dayKey,
             displayDate = formatDisplayDate(nowMillis),
             stages = stages,
-            challengeStreakDays = effectiveStreak,
+            challengeStreakDays = challengeStreak,
             totalChallengesCompleted = completedLogs.size,
             bestChallengeAverage = bestAvg
         )
@@ -220,16 +237,17 @@ object DailyChallengeEngine {
     private fun computeConsecutiveDayStreak(completedDayKeys: Set<String>, nowMillis: Long): Int {
         if (completedDayKeys.isEmpty()) return 0
         val today = todayDayKey(nowMillis)
-        val yesterday = todayDayKey(nowMillis - 86_400_000L)
+        val yesterdayMillis = previousDayMillis(nowMillis)
+        val yesterday = todayDayKey(yesterdayMillis)
         var cursorMillis = when {
             today in completedDayKeys -> nowMillis
-            yesterday in completedDayKeys -> nowMillis - 86_400_000L
+            yesterday in completedDayKeys -> yesterdayMillis
             else -> return 0
         }
         var streak = 0
         while (todayDayKey(cursorMillis) in completedDayKeys) {
             streak++
-            cursorMillis -= 86_400_000L
+            cursorMillis = previousDayMillis(cursorMillis)
         }
         return streak
     }

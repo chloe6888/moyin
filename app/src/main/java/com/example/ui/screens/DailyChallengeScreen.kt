@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -50,8 +52,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -393,14 +400,25 @@ fun DailyChallengeScreen(
 
     // Poster Preview & Share Modal Bottom Sheet
     if (showPosterSheet) {
-        val posterBitmap = remember(snapshot, featuredBadge, radarScores, posterStyle) {
-            InkPosterGenerator.renderPosterBitmap(
-                context = context,
-                snapshot = snapshot,
-                featuredBadge = featuredBadge,
-                radarScores = radarScores,
-                style = posterStyle
-            )
+        val coroutineScope = rememberCoroutineScope()
+        var isSharing by remember { mutableStateOf(false) }
+        val posterBitmap by produceState<Bitmap?>(
+            initialValue = null,
+            snapshot,
+            featuredBadge,
+            radarScores,
+            posterStyle
+        ) {
+            value = null
+            value = withContext(Dispatchers.Default) {
+                InkPosterGenerator.renderPosterBitmap(
+                    context = context,
+                    snapshot = snapshot,
+                    featuredBadge = featuredBadge,
+                    radarScores = radarScores,
+                    style = posterStyle
+                )
+            }
         }
 
         ModalBottomSheet(
@@ -445,37 +463,69 @@ fun DailyChallengeScreen(
                     shadowElevation = 6.dp,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Image(
-                        bitmap = posterBitmap.asImageBitmap(),
-                        contentDescription = "墨韵打卡海报预览",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    val rendered = posterBitmap
+                    if (rendered != null) {
+                        Image(
+                            bitmap = rendered.asImageBitmap(),
+                            contentDescription = "墨韵打卡海报预览",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                        }
+                    }
                 }
 
                 Button(
                     onClick = {
-                        val result = InkPosterGenerator.sharePoster(context, posterBitmap)
-                        if (result.isSuccess) {
-                            onShareFeedback("海报已生成，正在调起系统分享")
-                            showPosterSheet = false
-                        } else {
-                            onShareFeedback("分享调起失败：${result.exceptionOrNull()?.localizedMessage ?: "请重试"}")
+                        val rendered = posterBitmap ?: return@Button
+                        if (isSharing) return@Button
+                        isSharing = true
+                        coroutineScope.launch {
+                            val saveResult = withContext(Dispatchers.IO) {
+                                InkPosterGenerator.savePosterToCache(context, rendered)
+                            }
+                            val shareResult = saveResult.mapCatching { file ->
+                                InkPosterGenerator.launchShareChooser(context, file).getOrThrow()
+                            }
+                            isSharing = false
+                            if (shareResult.isSuccess) {
+                                onShareFeedback("海报已生成，正在调起系统分享")
+                                showPosterSheet = false
+                            } else {
+                                onShareFeedback("分享调起失败：${shareResult.exceptionOrNull()?.localizedMessage ?: "请重试"}")
+                            }
                         }
                     },
+                    enabled = posterBitmap != null && !isSharing,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("poster_share_now_button"),
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(vertical = 14.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("一键分享至好友或朋友圈")
+                    if (isSharing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("正在生成海报…")
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("一键分享至好友或朋友圈")
+                    }
                 }
             }
         }

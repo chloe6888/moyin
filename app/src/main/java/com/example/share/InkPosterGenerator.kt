@@ -451,13 +451,32 @@ object InkPosterGenerator {
         }
     }
 
-    fun sharePoster(context: Context, bitmap: Bitmap): Result<File> {
+    private const val MAX_CACHED_POSTERS = 5
+
+    /**
+     * Compresses and writes [bitmap] to private cache (`shared_posters/`), pruning older posters.
+     * Call from a background I/O dispatcher.
+     */
+    fun savePosterToCache(context: Context, bitmap: Bitmap): Result<File> {
         return try {
             val dir = File(context.cacheDir, "shared_posters").apply { mkdirs() }
+            cleanupOldPosters(dir, keepCount = MAX_CACHED_POSTERS - 1)
             val file = File(dir, "moyun_checkin_${System.currentTimeMillis()}.png")
             FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
+            Result.success(file)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Launches the Android share sheet for a previously cached poster [file].
+     * Call from the main thread.
+     */
+    fun launchShareChooser(context: Context, file: File): Result<Unit> {
+        return try {
             val uri = FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
@@ -473,9 +492,25 @@ object InkPosterGenerator {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
-            Result.success(file)
+            Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    fun sharePoster(context: Context, bitmap: Bitmap): Result<File> {
+        val file = savePosterToCache(context, bitmap).getOrElse { return Result.failure(it) }
+        launchShareChooser(context, file).getOrElse { return Result.failure(it) }
+        return Result.success(file)
+    }
+
+    private fun cleanupOldPosters(dir: File, keepCount: Int) {
+        val files = dir.listFiles { _, name ->
+            name.startsWith("moyun_checkin_") && name.endsWith(".png")
+        } ?: return
+        if (files.size <= keepCount) return
+        files.sortedByDescending { it.lastModified() }
+            .drop(keepCount)
+            .forEach { it.delete() }
     }
 }

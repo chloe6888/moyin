@@ -35,7 +35,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.local.CategoryStatsRow
 import com.example.data.local.PracticeRecordEntity
+import com.example.data.local.PracticeStatsAggregate
 import com.example.data.local.UserProfileEntity
 import com.example.data.model.PhoneticCategory
 import com.example.ui.components.PronunciationRadarCard
@@ -50,6 +52,8 @@ import java.util.Locale
 fun ProfileScreen(
     userProfile: UserProfileEntity,
     todayCount: Int,
+    overallStats: PracticeStatsAggregate,
+    categoryStats: Map<String, CategoryStatsRow>,
     recentRecords: List<PracticeRecordEntity>,
     mistakeCount: Int,
     unlockedBadgeCount: Int,
@@ -59,24 +63,27 @@ fun ProfileScreen(
     onPracticeCategory: (PhoneticCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val avgScore = remember(recentRecords) {
-        if (recentRecords.isEmpty()) 0 else recentRecords.map { it.overallScore }.average().toInt()
+    val hasRecords = overallStats.totalCount > 0
+    val avgScore = remember(overallStats) {
+        if (overallStats.totalCount == 0) 0 else (overallStats.avgOverall ?: 0.0).toInt()
     }
 
-    val radarDimensions = remember(recentRecords) {
-        val hasRecords = recentRecords.isNotEmpty()
-        val avgInitial = if (hasRecords) recentRecords.map { it.initialScore }.average().toInt() else 0
-        val avgFinal = if (hasRecords) recentRecords.map { it.finalScore }.average().toInt() else 0
-        val avgTone = if (hasRecords) recentRecords.map { it.toneScore }.average().toInt() else 0
-        val avgFluency = if (hasRecords) recentRecords.map { it.fluencyScore }.average().toInt() else 0
+    val radarDimensions = remember(overallStats, categoryStats) {
+        val avgInitial = if (hasRecords) (overallStats.avgInitial ?: 0.0).toInt() else 0
+        val avgFinal = if (hasRecords) (overallStats.avgFinal ?: 0.0).toInt() else 0
+        val avgTone = if (hasRecords) (overallStats.avgTone ?: 0.0).toInt() else 0
+        val avgFluency = if (hasRecords) (overallStats.avgFluency ?: 0.0).toInt() else 0
 
-        // Contrast discrimination mastery (h/f & retroflex/nasal pairs)
-        val contrastRecords = recentRecords.filter {
-            it.categoryName == PhoneticCategory.HF_INITIALS.name ||
-                it.categoryName == PhoneticCategory.RETROFLEX_NASAL.name
-        }
+        // Contrast discrimination mastery (h/f & retroflex/nasal pairs across all history)
+        val hfRow = categoryStats[PhoneticCategory.HF_INITIALS.name]
+        val rnRow = categoryStats[PhoneticCategory.RETROFLEX_NASAL.name]
+        val contrastCount = (hfRow?.practiceCount ?: 0) + (rnRow?.practiceCount ?: 0)
         val avgContrast = when {
-            contrastRecords.isNotEmpty() -> contrastRecords.map { it.overallScore }.average().toInt()
+            contrastCount > 0 -> {
+                val weightedSum = (hfRow?.avgOverall ?: 0.0) * (hfRow?.practiceCount ?: 0) +
+                    (rnRow?.avgOverall ?: 0.0) * (rnRow?.practiceCount ?: 0)
+                (weightedSum / contrastCount).toInt()
+            }
             hasRecords -> avgInitial
             else -> 0
         }
@@ -115,15 +122,16 @@ fun ProfileScreen(
         )
     }
 
-    val categoryAverages = remember(recentRecords) {
+    val categoryAverages = remember(categoryStats) {
         listOf(
             PhoneticCategory.HF_INITIALS,
             PhoneticCategory.RETROFLEX_NASAL,
             PhoneticCategory.TONES_TWISTERS
         ).map { cat ->
-            val catRecords = recentRecords.filter { it.categoryName == cat.name }
-            val avg = if (catRecords.isEmpty()) 0 else catRecords.map { it.overallScore }.average().toInt()
-            Triple(cat, avg, catRecords.size)
+            val row = categoryStats[cat.name]
+            val avg = (row?.avgOverall ?: 0.0).toInt()
+            val count = row?.practiceCount ?: 0
+            Triple(cat, avg, count)
         }
     }
 
@@ -167,7 +175,7 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         StatBlock(label = "连续打卡", value = "${userProfile.streakDays} 天")
-                        StatBlock(label = "累计测评", value = "${recentRecords.size} 次")
+                        StatBlock(label = "累计测评", value = "${overallStats.totalCount} 次")
                         StatBlock(
                             label = "平均分",
                             value = if (avgScore > 0) "$avgScore" else "--"
@@ -212,7 +220,7 @@ fun ProfileScreen(
         item(key = "ability_radar") {
             PronunciationRadarCard(
                 dimensions = radarDimensions,
-                hasData = recentRecords.isNotEmpty(),
+                hasData = hasRecords,
                 onPracticeCategory = onPracticeCategory
             )
         }

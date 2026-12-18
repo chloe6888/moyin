@@ -1,11 +1,13 @@
 package com.example.data.repository
 
 import com.example.data.curriculum.DailyChallengeEngine
+import com.example.data.local.CategoryStatsRow
 import com.example.data.local.CustomPhraseEntity
 import com.example.data.local.DailyChallengeLogEntity
 import com.example.data.local.MistakeItemEntity
 import com.example.data.local.MoyunDao
 import com.example.data.local.PracticeRecordEntity
+import com.example.data.local.PracticeStatsAggregate
 import com.example.data.local.UserProfileEntity
 import com.example.data.model.ArticulationGuideId
 import com.example.data.model.CustomPhraseAnnotation
@@ -14,15 +16,22 @@ import com.example.data.model.PracticeItem
 import com.example.data.model.PronunciationEvaluation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
 class PracticeDataRepository(private val dao: MoyunDao) {
 
     val recentRecords: Flow<List<PracticeRecordEntity>> = dao.observeRecentRecords()
+
+    val bestScoreByItemId: Flow<Map<String, Int>> = dao.observeBestScoreByItem().map { rows ->
+        rows.associate { it.itemId to it.bestScore }
+    }
+
+    val overallStats: Flow<PracticeStatsAggregate> = dao.observeOverallStats()
+
+    val categoryStats: Flow<Map<String, CategoryStatsRow>> = dao.observeCategoryStats().map { rows ->
+        rows.associateBy { it.categoryName }
+    }
 
     val mistakes: Flow<List<MistakeItemEntity>> = dao.observeMistakes()
 
@@ -33,6 +42,7 @@ class PracticeDataRepository(private val dao: MoyunDao) {
             val guide = ArticulationGuideId.entries.firstOrNull {
                 it.name == entity.articulationGuideName
             } ?: ArticulationGuideId.H_VS_F
+            val storedHighlights = parseHighlightIndices(entity.highlightIndicesCsv)
             PracticeItem(
                 id = entity.id,
                 text = entity.text,
@@ -43,7 +53,9 @@ class PracticeDataRepository(private val dao: MoyunDao) {
                 difficulty = 2,
                 tip = entity.tip,
                 articulationGuideId = guide,
-                highlightIndices = detectHighlightIndices(entity.text),
+                highlightIndices = storedHighlights.ifEmpty {
+                    inferHighlightIndices(entity.text, entity.pinyin, guide)
+                },
                 isCustom = true
             )
         }
@@ -53,14 +65,10 @@ class PracticeDataRepository(private val dao: MoyunDao) {
         it ?: UserProfileEntity()
     }
 
-    fun observeTodayPracticeCount(): Flow<Int> {
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        return dao.observeTodayCount(cal.timeInMillis)
+    fun observeTodayPracticeCount(
+        startOfDayMillis: Long = DailyChallengeEngine.startOfDayMillis()
+    ): Flow<Int> {
+        return dao.observeTodayCount(startOfDayMillis)
     }
 
     suspend fun saveEvaluation(
@@ -102,10 +110,10 @@ class PracticeDataRepository(private val dao: MoyunDao) {
             )
         }
 
-        // Update streak in profile
+        // Update streak in profile using DST-safe calendar day arithmetic
         val currentProfile = dao.getProfileOnce() ?: UserProfileEntity()
-        val todayKey = formatDayKey(now)
-        val yesterdayKey = formatDayKey(now - 86_400_000L)
+        val todayKey = DailyChallengeEngine.todayDayKey(now)
+        val yesterdayKey = DailyChallengeEngine.todayDayKey(DailyChallengeEngine.previousDayMillis(now))
         val updatedStreak = when (currentProfile.lastPracticeDayKey) {
             todayKey -> maxOf(1, currentProfile.streakDays)
             yesterdayKey -> currentProfile.streakDays + 1
@@ -161,7 +169,8 @@ class PracticeDataRepository(private val dao: MoyunDao) {
             pinyin = annotation.pinyin,
             focusTag = annotation.focusTag,
             tip = annotation.tip,
-            articulationGuideName = annotation.articulationGuideId.name
+            articulationGuideName = annotation.articulationGuideId.name,
+            highlightIndicesCsv = annotation.highlightIndices.joinToString(",")
         )
         dao.insertCustomPhrase(entity)
         return PracticeItem(
@@ -218,15 +227,41 @@ class PracticeDataRepository(private val dao: MoyunDao) {
         return allCleared && !wasAlreadyCompleted
     }
 
-    private fun formatDayKey(millis: Long): String {
-        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
+    private fun parseHighlightIndices(csv: String): List<Int> {
+        if (csv.isBlank()) return emptyList()
+        return csv.split(",").mapNotNull { it.trim().toIntOrNull() }
     }
 
-    private fun detectHighlightIndices(text: String): List<Int> {
-        val hfChars = setOf(
-            '湖', '胡', '花', '红', '灰', '和', '缓', '欢', '呼', '凰', '化', '河', '禾', '晃', '喝', '好', '海', '黑', '画', '话',
-            '福', '发', '风', '飞', '放', '氟', '拂', '凤', '粉', '方', '房', '分', '丰', '佛', '服'
-        )
-        return text.mapIndexedNotNull { index, c -> if (c in hfChars) index else null }
+    private fun inferHighlightIndices(
+        text: String,
+        pinyin: String,
+        guide: ArticulationGuideId
+    ): List<Int> {
+        val tokens = pinyin
+            .replace(",", " ")
+            .replace("，", " ")
+            .replace("·", " ")
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+        if (tokens.isEmpty() || guide == ArticulationGuideId.FOUR_TONES) return emptyList()
+
+        val result = mutableListOf<Int>()
+        var tokenIdx = 0
+        text.forEachIndexed { charIdx, ch ->
+            if (ch in '\u4E00'..'\u9FFF') {
+                val py = tokens.getOrNull(tokenIdx)?.lowercase(Locale.ROOT) ?: ""
+                tokenIdx++
+                val match = when (guide) {
+                    ArticulationGuideId.H_VS_F -> py.startsWith("h") || py.startsWith("f")
+                    ArticulationGuideId.Z_VS_ZH -> py.startsWith("zh") || py.startsWith("ch") ||
+                        py.startsWith("sh") || py.startsWith("z") || py.startsWith("c") || py.startsWith("s")
+                    ArticulationGuideId.N_VS_L -> py.startsWith("n") || py.startsWith("l")
+                    ArticulationGuideId.IN_VS_ING -> py.endsWith("ng") || py.endsWith("in") || py.endsWith("en")
+                    ArticulationGuideId.FOUR_TONES -> false
+                }
+                if (match) result.add(charIdx)
+            }
+        }
+        return result
     }
 }

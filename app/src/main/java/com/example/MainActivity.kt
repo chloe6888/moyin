@@ -42,12 +42,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.audio.AudioCoachEngine
-import com.example.data.ai.SamplePronunciationAiRepository
-import com.example.data.local.MoyunDatabase
-import com.example.data.repository.PracticeDataRepository
 import com.example.ui.MainTab
 import com.example.ui.MoyunViewModel
 import com.example.ui.screens.ArticulationGuideScreen
@@ -63,19 +61,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val db = MoyunDatabase.getInstance(applicationContext)
-        val repository = PracticeDataRepository(db.moyunDao())
-        val aiRepository = SamplePronunciationAiRepository()
-        val audioEngine = AudioCoachEngine(applicationContext)
-
+        val appContext = applicationContext
         setContent {
             MoyunZhengyinTheme {
                 val vm: MoyunViewModel = viewModel(
-                    factory = MoyunViewModel.factory(
-                        repository = repository,
-                        aiRepository = aiRepository,
-                        audioEngine = audioEngine
-                    )
+                    factory = MoyunViewModel.factory(appContext = appContext)
                 )
                 MoyunAppRoot(viewModel = vm)
             }
@@ -134,7 +124,13 @@ private fun MoyunAppRoot(viewModel: MoyunViewModel) {
     val customInputState by viewModel.customInputState.collectAsStateWithLifecycle()
     val mistakeFilter by viewModel.mistakeFilterCategory.collectAsStateWithLifecycle()
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshDayIfNeeded()
+    }
+
     val recentRecords by viewModel.recentRecords.collectAsStateWithLifecycle()
+    val overallStats by viewModel.overallStats.collectAsStateWithLifecycle()
+    val categoryStats by viewModel.categoryStats.collectAsStateWithLifecycle()
     val bestScoreByItemId by viewModel.bestScoreByItemId.collectAsStateWithLifecycle()
     val radarSummaryPairs by viewModel.radarSummaryPairs.collectAsStateWithLifecycle()
     val mistakes by viewModel.mistakes.collectAsStateWithLifecycle()
@@ -309,6 +305,8 @@ private fun MoyunAppRoot(viewModel: MoyunViewModel) {
                         MainTab.PROFILE -> ProfileScreen(
                             userProfile = userProfile,
                             todayCount = todayCount,
+                            overallStats = overallStats,
+                            categoryStats = categoryStats,
                             recentRecords = recentRecords,
                             mistakeCount = pendingMistakeCount,
                             unlockedBadgeCount = unlockedBadgeCount,

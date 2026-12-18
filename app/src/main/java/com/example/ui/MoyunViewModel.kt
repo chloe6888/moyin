@@ -1,17 +1,22 @@
 package com.example.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.audio.AudioCoachEngine
 import com.example.data.ai.PronunciationAiRepository
+import com.example.data.ai.SamplePronunciationAiRepository
+import com.example.data.local.MoyunDatabase
 import com.example.data.curriculum.ChallengeStage
 import com.example.data.curriculum.CuratedCurriculum
 import com.example.data.curriculum.DailyChallengeEngine
 import com.example.data.curriculum.DailyChallengeSnapshot
 import com.example.data.curriculum.InkBadge
+import com.example.data.local.CategoryStatsRow
 import com.example.data.local.MistakeItemEntity
 import com.example.data.local.PracticeRecordEntity
+import com.example.data.local.PracticeStatsAggregate
 import com.example.data.local.UserProfileEntity
 import com.example.data.model.ArticulationGuideId
 import com.example.data.model.DiagnosticStatus
@@ -20,6 +25,8 @@ import com.example.data.model.PracticeItem
 import com.example.data.model.PronunciationEvaluation
 import com.example.data.repository.PracticeDataRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,11 +34,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class MainTab {
@@ -104,46 +113,54 @@ class MoyunViewModel(
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
+    private val _currentDayStartMillis = MutableStateFlow(DailyChallengeEngine.startOfDayMillis())
+
     val recentRecords: StateFlow<List<PracticeRecordEntity>> = repository.recentRecords
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val bestScoreByItemId: StateFlow<Map<String, Int>> = repository.recentRecords
-        .map { records ->
-            records.groupBy { it.itemId }
-                .mapValues { (_, list) -> list.maxOf { it.overallScore } }
-        }
+    val bestScoreByItemId: StateFlow<Map<String, Int>> = repository.bestScoreByItemId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    val radarSummaryPairs: StateFlow<List<Pair<String, Int>>> = repository.recentRecords
-        .map { records ->
-            if (records.isEmpty()) {
-                listOf("声母" to 80, "韵母" to 82, "声调" to 78, "流利度" to 80, "辨析力" to 76)
-            } else {
-                val initAvg = records.map { it.initialScore }.average().toInt()
-                val finalAvg = records.map { it.finalScore }.average().toInt()
-                val toneAvg = records.map { it.toneScore }.average().toInt()
-                val fluencyAvg = records.map { it.fluencyScore }.average().toInt()
-                val contrastRecords = records.filter {
-                    it.categoryName == PhoneticCategory.HF_INITIALS.name ||
-                        it.categoryName == PhoneticCategory.RETROFLEX_NASAL.name
-                }
-                val contrastAvg = if (contrastRecords.isNotEmpty()) {
-                    contrastRecords.map { it.overallScore }.average().toInt()
-                } else initAvg
-                listOf(
-                    "声母" to initAvg,
-                    "韵母" to finalAvg,
-                    "声调" to toneAvg,
-                    "流利度" to fluencyAvg,
-                    "辨析力" to contrastAvg
-                )
-            }
-        }
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5000),
+    val overallStats: StateFlow<PracticeStatsAggregate> = repository.overallStats
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PracticeStatsAggregate())
+
+    val categoryStats: StateFlow<Map<String, CategoryStatsRow>> = repository.categoryStats
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val radarSummaryPairs: StateFlow<List<Pair<String, Int>>> = combine(
+        repository.overallStats,
+        repository.categoryStats
+    ) { stats, catMap ->
+        if (stats.totalCount == 0) {
             listOf("声母" to 80, "韵母" to 82, "声调" to 78, "流利度" to 80, "辨析力" to 76)
-        )
+        } else {
+            val initAvg = (stats.avgInitial ?: 0.0).toInt()
+            val finalAvg = (stats.avgFinal ?: 0.0).toInt()
+            val toneAvg = (stats.avgTone ?: 0.0).toInt()
+            val fluencyAvg = (stats.avgFluency ?: 0.0).toInt()
+            val hfRow = catMap[PhoneticCategory.HF_INITIALS.name]
+            val rnRow = catMap[PhoneticCategory.RETROFLEX_NASAL.name]
+            val contrastCount = (hfRow?.practiceCount ?: 0) + (rnRow?.practiceCount ?: 0)
+            val contrastAvg = if (contrastCount > 0) {
+                val weightedSum = (hfRow?.avgOverall ?: 0.0) * (hfRow?.practiceCount ?: 0) +
+                    (rnRow?.avgOverall ?: 0.0) * (rnRow?.practiceCount ?: 0)
+                (weightedSum / contrastCount).toInt()
+            } else {
+                initAvg
+            }
+            listOf(
+                "声母" to initAvg,
+                "韵母" to finalAvg,
+                "声调" to toneAvg,
+                "流利度" to fluencyAvg,
+                "辨析力" to contrastAvg
+            )
+        }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        listOf("声母" to 80, "韵母" to 82, "声调" to 78, "流利度" to 80, "辨析力" to 76)
+    )
 
     val mistakes: StateFlow<List<MistakeItemEntity>> = repository.mistakes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -154,14 +171,17 @@ class MoyunViewModel(
     val userProfile: StateFlow<UserProfileEntity> = repository.userProfile
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserProfileEntity())
 
-    val todayCount: StateFlow<Int> = repository.observeTodayPracticeCount()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val todayCount: StateFlow<Int> = _currentDayStartMillis
+        .flatMapLatest { startOfDay -> repository.observeTodayPracticeCount(startOfDay) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val dailyChallengeSnapshot: StateFlow<DailyChallengeSnapshot> = combine(
         repository.challengeLogs,
-        repository.userProfile
-    ) { logs, profile ->
-        DailyChallengeEngine.buildSnapshot(logs, profile.streakDays)
+        repository.userProfile,
+        _currentDayStartMillis
+    ) { logs, profile, dayStartMillis ->
+        DailyChallengeEngine.buildSnapshot(logs, profile.streakDays, nowMillis = dayStartMillis)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -177,6 +197,13 @@ class MoyunViewModel(
         )
 
     private var amplitudePollJob: Job? = null
+
+    fun refreshDayIfNeeded(nowMillis: Long = System.currentTimeMillis()) {
+        val latestDayStart = DailyChallengeEngine.startOfDayMillis(nowMillis)
+        if (_currentDayStartMillis.value != latestDayStart) {
+            _currentDayStartMillis.value = latestDayStart
+        }
+    }
 
     fun selectTab(tab: MainTab) {
         audioEngine.stopDemo()
@@ -345,9 +372,12 @@ class MoyunViewModel(
 
         viewModelScope.launch {
             try {
+                val audioBytes = withContext(Dispatchers.IO) {
+                    if (clip.file.exists()) clip.file.readBytes() else ByteArray(0)
+                }
                 val evaluation = aiRepository.evaluatePronunciation(
                     item = item,
-                    audioBytes = clip.bytes,
+                    audioBytes = audioBytes,
                     durationMs = clip.durationMs,
                     peakAmplitude = clip.peakAmplitude
                 )
@@ -518,6 +548,23 @@ class MoyunViewModel(
     }
 
     companion object {
+        /**
+         * Lazily creates dependencies inside [ViewModelProvider.Factory.create] so configuration
+         * changes do not instantiate duplicate [AudioCoachEngine] / TextToSpeech instances.
+         */
+        fun factory(appContext: Context): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                val safeAppContext = appContext.applicationContext
+                val db = MoyunDatabase.getInstance(safeAppContext)
+                return MoyunViewModel(
+                    repository = PracticeDataRepository(db.moyunDao()),
+                    aiRepository = SamplePronunciationAiRepository(),
+                    audioEngine = AudioCoachEngine(safeAppContext)
+                ) as T
+            }
+        }
+
         fun factory(
             repository: PracticeDataRepository,
             aiRepository: PronunciationAiRepository,

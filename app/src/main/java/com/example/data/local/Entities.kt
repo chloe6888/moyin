@@ -44,6 +44,7 @@ data class CustomPhraseEntity(
     val focusTag: String,
     val tip: String,
     val articulationGuideName: String,
+    val highlightIndicesCsv: String = "",
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 

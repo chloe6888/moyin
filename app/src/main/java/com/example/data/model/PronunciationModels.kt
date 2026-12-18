@@ -132,7 +132,7 @@ enum class ArticulationGuideId(
         mnemonic = "前鼻舌尖顶齿龈，收音靠前轻又紧；后鼻舌根贴软腭，共鸣靠后宽且深。",
         quickDrillPairs = listOf(
             "人民 mín" to "任命 mìng",
-            "真诚 zhēn" to "侦查 zhēng",
+            "真诚 zhēn" to "征程 zhēng",
             "林荫 yīn" to "清风 qīng"
         )
     ),

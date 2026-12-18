@@ -6,11 +6,58 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+data class ItemBestScoreRow(
+    val itemId: String,
+    val bestScore: Int
+)
+
+data class PracticeStatsAggregate(
+    val totalCount: Int = 0,
+    val avgOverall: Double? = null,
+    val avgInitial: Double? = null,
+    val avgFinal: Double? = null,
+    val avgTone: Double? = null,
+    val avgFluency: Double? = null
+)
+
+data class CategoryStatsRow(
+    val categoryName: String,
+    val practiceCount: Int,
+    val avgOverall: Double?
+)
+
 @Dao
 interface MoyunDao {
     // Practice Records
     @Query("SELECT * FROM practice_records ORDER BY timestampMillis DESC LIMIT 60")
     fun observeRecentRecords(): Flow<List<PracticeRecordEntity>>
+
+    @Query("SELECT itemId, MAX(overallScore) AS bestScore FROM practice_records GROUP BY itemId")
+    fun observeBestScoreByItem(): Flow<List<ItemBestScoreRow>>
+
+    @Query(
+        """
+        SELECT COUNT(*) AS totalCount,
+               AVG(overallScore) AS avgOverall,
+               AVG(initialScore) AS avgInitial,
+               AVG(finalScore) AS avgFinal,
+               AVG(toneScore) AS avgTone,
+               AVG(fluencyScore) AS avgFluency
+        FROM practice_records
+        """
+    )
+    fun observeOverallStats(): Flow<PracticeStatsAggregate>
+
+    @Query(
+        """
+        SELECT categoryName,
+               COUNT(*) AS practiceCount,
+               AVG(overallScore) AS avgOverall
+        FROM practice_records
+        GROUP BY categoryName
+        """
+    )
+    fun observeCategoryStats(): Flow<List<CategoryStatsRow>>
 
     @Query("SELECT COUNT(*) FROM practice_records WHERE timestampMillis >= :startOfDayMillis")
     fun observeTodayCount(startOfDayMillis: Long): Flow<Int>

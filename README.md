@@ -90,7 +90,7 @@
 
 - **语言与界面**：Kotlin + Jetpack Compose + Material Design 3 + 内置思源宋体（`Noto Serif SC`）与 `Plus Jakarta Sans`
 - **架构模式**：MVVM + 单向数据流（`ViewModel` + `StateFlow`）
-- **本地存储**：Room SQLite（当前 Schema v3，包含 `MIGRATION_1_2`、`MIGRATION_2_3` 无损数据迁移）
+- **本地存储**：Room SQLite（当前 Schema v4，包含 `MIGRATION_1_2`、`MIGRATION_2_3`、`MIGRATION_3_4` 无损数据迁移）
 - **音频引擎**：`MediaRecorder`（AAC 录音）+ `MediaPlayer`（本机回放）+ `TextToSpeech`（中文常速/慢速示范）
 - **海报分享**：Android `Bitmap` / `Canvas` 离屏高清渲染 + `FileProvider`（仅读写应用私有缓存目录，**无需申请任何存储权限**）
 
@@ -98,15 +98,16 @@
 app/src/main/java/com/example/
 ├── MainActivity.kt                  # 主入口、自适应底部导航与页面编排
 ├── audio/
-│   ├── AudioRecorderPlayer.kt       # 录音采集与回放控制器
-│   └── MandarinTtsController.kt     # 中文 1.0x / 0.7x TTS 示范朗读引擎
+│   └── AudioCoachEngine.kt          # 录音采集、回放与中文 1.0x / 0.7x TTS 示范引擎
 ├── data/
+│   ├── ai/
+│   │   └── PronunciationAiRepository.kt # 发音诊断与自定义注音接口层（本地示例实现）
 │   ├── curriculum/
 │   │   ├── CuratedCurriculum.kt     # 52 节分阶正音专项课程数据
 │   │   └── DailyChallengeEngine.kt  # 每日三关确定性编排与 6 枚墨韵徽章引擎
-│   ├── local/                       # Room 数据库（v3）、DAO、实体与迁移脚本
+│   ├── local/                       # Room 数据库（v4）、DAO、实体与迁移脚本
 │   ├── model/                       # 课程分类、练声单元、逐字诊断模型
-│   └── repository/                  # 本地数据仓库与发音诊断服务抽象层
+│   └── repository/                  # 本地数据仓库与 SQL 全量统计聚合层
 ├── share/
 │   └── InkPosterGenerator.kt        # 1080×1620 新中式打卡海报生成器与系统分享
 └── ui/

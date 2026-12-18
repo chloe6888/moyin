@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">墨韵正音</string>
+    <string name="nav_practice">正音</string>
+    <string name="nav_articulation">口型</string>
+    <string name="nav_mistakes">错题本</string>
+    <string name="nav_profile">我的</string>
+    <string name="demo_mode_notice">当前为本地示例评估模式：启用 Firebase AI Logic 后可接入真实 Gemini 音频逐字诊断与云端多端同步。</string>
+    <string name="demo_mode_badge">示例诊断</string>
+    <string name="mic_permission_rationale">需要麦克风权限以录制您的普通话发音，用于原音回放对比与语音评估。</string>
+    <string name="grant_mic_permission">授权麦克风</string>
+    <string name="play_standard_normal">常速示范</string>
+    <string name="play_standard_slow">慢速精听</string>
+    <string name="play_user_recording">原音回放</string>
+    <string name="start_recording">点击开始跟读录音</string>
+    <string name="stop_recording">点击结束并评估</string>
+    <string name="analyzing_audio">正在分析声母、韵母与声调…</string>
+    <string name="add_to_mistakes">加入错题本</string>
+    <string name="in_mistake_book">已在错题本</string>
+    <string name="view_articulation_guide">查看口型舌位对比</string>
+    <string name="custom_phrase_title">自定义词句自由测评</string>
+    <string name="custom_phrase_hint">输入想练习的中文词语或句子，例如：湖畔春风拂过红花</string>
+    <string name="annotate_and_practice">智能注音并开始跟读</string>
+    <string name="empty_mistakes_title">砚净无尘，暂无待攻克错题</string>
+    <string name="empty_mistakes_subtitle">在正音练习中遇到得分低于 85 分或手动收藏的词句，都会自动收录到这里反复精练。</string>
+    <string name="cd_back">返回上一页</string>
+    <string name="cd_hero_banner">水墨山峦与声波装饰横幅</string>
+    <string name="cd_empty_mistakes">水墨竹叶与砚台插画</string>
+    <string name="cd_record_button">开始或停止录音</string>
+    <string name="cd_delete_item">删除条目</string>
+    <string name="cd_mark_mastered">标记为已掌握</string>
+</resources>

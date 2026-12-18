@@ -1,0 +1,6 @@
+{
+  "name": "墨韵正音",
+  "description": "中文普通话 AI 语音纠偏与口型舌位训练应用，涵盖 h/f 易混声母、平翘舌前后鼻音、四声绕口令与自定义词句测评。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

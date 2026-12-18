@@ -88,6 +88,8 @@ fun DailyChallengeScreen(
     snapshot: DailyChallengeSnapshot,
     badges: List<InkBadge>,
     radarScores: List<Pair<String, Int>>,
+    equippedTitle: String = "初砚学童",
+    equippedSealChars: String = "勤学正音",
     onBack: () -> Unit,
     onStartStage: (ChallengeStage) -> Unit,
     onShareFeedback: (String) -> Unit
@@ -407,7 +409,9 @@ fun DailyChallengeScreen(
             snapshot,
             featuredBadge,
             radarScores,
-            posterStyle
+            posterStyle,
+            equippedTitle,
+            equippedSealChars
         ) {
             value = null
             value = withContext(Dispatchers.Default) {
@@ -416,7 +420,9 @@ fun DailyChallengeScreen(
                     snapshot = snapshot,
                     featuredBadge = featuredBadge,
                     radarScores = radarScores,
-                    style = posterStyle
+                    style = posterStyle,
+                    equippedTitle = equippedTitle,
+                    equippedSealChars = equippedSealChars
                 )
             }
         }

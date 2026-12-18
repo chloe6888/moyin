@@ -58,6 +58,15 @@ data class InkBadge(
     val targetProgress: Int = 1
 )
 
+data class WeekDayCheckIn(
+    val dayKey: String,
+    val label: String,
+    val isToday: Boolean,
+    val isFuture: Boolean,
+    val hasPracticed: Boolean,
+    val isChallengeCleared: Boolean
+)
+
 object DailyChallengeEngine {
 
     fun todayDayKey(nowMillis: Long = System.currentTimeMillis()): String =
@@ -78,6 +87,47 @@ object DailyChallengeEngine {
             timeInMillis = referenceMillis
             add(Calendar.DAY_OF_YEAR, -1)
         }.timeInMillis
+    }
+
+    fun startOfWeekMondayMillis(nowMillis: Long = System.currentTimeMillis()): Long {
+        return Calendar.getInstance().apply {
+            timeInMillis = startOfDayMillis(nowMillis)
+            val dow = get(Calendar.DAY_OF_WEEK)
+            val daysFromMonday = when (dow) {
+                Calendar.SUNDAY -> 6
+                else -> dow - Calendar.MONDAY
+            }
+            add(Calendar.DAY_OF_YEAR, -daysFromMonday)
+        }.timeInMillis
+    }
+
+    fun buildCurrentWeekStrip(
+        practicedDayKeys: Set<String>,
+        completedChallengeDayKeys: Set<String>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<WeekDayCheckIn> {
+        val labels = listOf("一", "二", "三", "四", "五", "六", "日")
+        val todayStart = startOfDayMillis(nowMillis)
+        val todayKey = todayDayKey(todayStart)
+        val mondayCal = Calendar.getInstance().apply {
+            timeInMillis = startOfWeekMondayMillis(nowMillis)
+        }
+        return labels.mapIndexed { offset, label ->
+            val dayCal = (mondayCal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, offset)
+            }
+            val dayMillis = dayCal.timeInMillis
+            val key = todayDayKey(dayMillis)
+            val cleared = key in completedChallengeDayKeys
+            WeekDayCheckIn(
+                dayKey = key,
+                label = label,
+                isToday = key == todayKey,
+                isFuture = dayMillis > todayStart,
+                hasPracticed = cleared || key in practicedDayKeys,
+                isChallengeCleared = cleared
+            )
+        }
     }
 
     fun formatDisplayDate(nowMillis: Long = System.currentTimeMillis()): String =

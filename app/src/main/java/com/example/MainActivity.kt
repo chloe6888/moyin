@@ -46,14 +46,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.curriculum.InkRewardCatalog
 import com.example.ui.MainTab
 import com.example.ui.MoyunViewModel
 import com.example.ui.screens.ArticulationGuideScreen
+import com.example.ui.screens.CategoryDetailScreen
 import com.example.ui.screens.DailyChallengeScreen
 import com.example.ui.screens.MistakeBookScreen
 import com.example.ui.screens.PracticeHomeScreen
 import com.example.ui.screens.PracticeStudioScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.RewardShopScreen
 import com.example.ui.theme.MoyunZhengyinTheme
 
 class MainActivity : ComponentActivity() {
@@ -116,7 +119,8 @@ private val mainDestinations = listOf(
 private fun MoyunAppRoot(viewModel: MoyunViewModel) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val showDailyChallenge by viewModel.showDailyChallenge.collectAsStateWithLifecycle()
-    val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
+    val showRewardShop by viewModel.showRewardShop.collectAsStateWithLifecycle()
+    val activeCategoryDetail by viewModel.activeCategoryDetail.collectAsStateWithLifecycle()
     val selectedSubGroup by viewModel.selectedSubGroup.collectAsStateWithLifecycle()
     val selectedGuide by viewModel.selectedGuide.collectAsStateWithLifecycle()
     val showConfused by viewModel.showConfusedComparison.collectAsStateWithLifecycle()
@@ -136,7 +140,9 @@ private fun MoyunAppRoot(viewModel: MoyunViewModel) {
     val mistakes by viewModel.mistakes.collectAsStateWithLifecycle()
     val customPhrases by viewModel.customPhrases.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val unlockedRewardIds by viewModel.unlockedRewardIds.collectAsStateWithLifecycle()
     val todayCount by viewModel.todayCount.collectAsStateWithLifecycle()
+    val weeklyCheckInStrip by viewModel.weeklyCheckInStrip.collectAsStateWithLifecycle()
     val dailyChallengeSnapshot by viewModel.dailyChallengeSnapshot.collectAsStateWithLifecycle()
     val inkBadges by viewModel.inkBadges.collectAsStateWithLifecycle()
 
@@ -179,13 +185,49 @@ private fun MoyunAppRoot(viewModel: MoyunViewModel) {
 
     // 2. Full-screen Daily Gauntlet Challenge & Ink Badge Gallery
     if (showDailyChallenge) {
+        val equippedTitle = InkRewardCatalog.resolveTitle(userProfile.equippedTitleId)
+        val equippedSeal = InkRewardCatalog.resolveSeal(userProfile.equippedSealId)
         DailyChallengeScreen(
             snapshot = dailyChallengeSnapshot,
             badges = inkBadges,
             radarScores = radarSummaryPairs,
+            equippedTitle = equippedTitle.name,
+            equippedSealChars = equippedSeal.sealChars,
             onBack = { viewModel.closeDailyChallenge() },
             onStartStage = { stage -> viewModel.startChallengeStage(stage) },
             onShareFeedback = { msg -> viewModel.showNotice(msg) }
+        )
+        return
+    }
+
+    // 2.5 Full-screen Ink-Jade Reward Shop
+    if (showRewardShop) {
+        RewardShopScreen(
+            userProfile = userProfile,
+            unlockedRewardIds = unlockedRewardIds,
+            snackbarHostState = snackbarHostState,
+            onBack = { viewModel.closeRewardShop() },
+            onRedeem = { viewModel.redeemReward(it) },
+            onEquip = { viewModel.equipReward(it) }
+        )
+        return
+    }
+
+    // 2.6 Full-screen Category Detail Curriculum Screen
+    val activeCategory = activeCategoryDetail
+    if (activeCategory != null) {
+        CategoryDetailScreen(
+            category = activeCategory,
+            selectedSubGroup = selectedSubGroup,
+            customPhrases = customPhrases,
+            customInputState = customInputState,
+            bestScoreByItemId = bestScoreByItemId,
+            onBack = { viewModel.closeCategoryDetail() },
+            onSelectSubGroup = { viewModel.selectSubGroup(it) },
+            onOpenPractice = { viewModel.openPracticeStudio(it) },
+            onCustomInputChange = { viewModel.updateCustomInput(it) },
+            onSubmitCustomPhrase = { viewModel.submitCustomPhrase() },
+            onDeleteCustomPhrase = { viewModel.deleteCustomPhrase(it) }
         )
         return
     }
@@ -261,23 +303,16 @@ private fun MoyunAppRoot(viewModel: MoyunViewModel) {
 
                     when (currentTab) {
                         MainTab.PRACTICE -> PracticeHomeScreen(
-                            selectedCategory = selectedCategory,
-                            selectedSubGroup = selectedSubGroup,
                             customPhrases = customPhrases,
-                            customInputState = customInputState,
                             userProfile = userProfile,
-                            todayCount = todayCount,
                             bestScoreByItemId = bestScoreByItemId,
                             dailyChallengeSnapshot = dailyChallengeSnapshot,
-                            unlockedBadgeCount = unlockedBadgeCount,
-                            totalBadgeCount = inkBadges.size,
+                            weeklyCheckInStrip = weeklyCheckInStrip,
+                            unlockedRewardIds = unlockedRewardIds,
                             onOpenDailyChallenge = { viewModel.openDailyChallenge() },
-                            onSelectCategory = { viewModel.selectCategory(it) },
-                            onSelectSubGroup = { viewModel.selectSubGroup(it) },
-                            onOpenPractice = { viewModel.openPracticeStudio(it) },
-                            onCustomInputChange = { viewModel.updateCustomInput(it) },
-                            onSubmitCustomPhrase = { viewModel.submitCustomPhrase() },
-                            onDeleteCustomPhrase = { viewModel.deleteCustomPhrase(it) },
+                            onStartChallengeStage = { stage -> viewModel.startChallengeStage(stage) },
+                            onOpenRewardShop = { viewModel.openRewardShop() },
+                            onOpenCategory = { viewModel.openCategoryDetail(it) },
                             modifier = contentModifier
                         )
 
@@ -312,10 +347,11 @@ private fun MoyunAppRoot(viewModel: MoyunViewModel) {
                             unlockedBadgeCount = unlockedBadgeCount,
                             totalBadgeCount = inkBadges.size,
                             onOpenDailyChallenge = { viewModel.openDailyChallenge() },
+                            onOpenRewardShop = { viewModel.openRewardShop() },
                             onUpdateDailyGoal = { viewModel.updateDailyGoal(it) },
                             onPracticeCategory = { category ->
-                                viewModel.selectCategory(category)
                                 viewModel.selectTab(MainTab.PRACTICE)
+                                viewModel.openCategoryDetail(category)
                             },
                             modifier = contentModifier
                         )

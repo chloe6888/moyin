@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,787 +18,396 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.curriculum.ChallengeStage
 import com.example.data.curriculum.CuratedCurriculum
 import com.example.data.curriculum.DailyChallengeSnapshot
+import com.example.data.curriculum.InkRewardCatalog
+import com.example.data.curriculum.WeekDayCheckIn
 import com.example.data.local.UserProfileEntity
 import com.example.data.model.PhoneticCategory
 import com.example.data.model.PracticeItem
-import com.example.ui.CustomInputUiState
-import com.example.ui.components.SampleModeNoticeBanner
 import com.example.ui.theme.InkSerifFontFamily
+import com.example.ui.theme.OchreAmber
 
+/**
+ * Scheme A Minimalist Home Screen:
+ * 1. Minimal Editorial Top Bar (Brand + Equipped Title + Streak/Ink-Jade Pill -> Reward Shop)
+ * 2. 7-Day Weekly Ink Check-In Strip (Visual habit reinforcement)
+ * 3. Single Primary Focus Card ("今日正音 · 约 2 分钟" with ONE Vermilion CTA)
+ * 4. 2x2 Specialized Curriculum Grid (Clean entry to CategoryDetailScreen)
+ */
 @Composable
 fun PracticeHomeScreen(
-    selectedCategory: PhoneticCategory,
-    selectedSubGroup: String?,
     customPhrases: List<PracticeItem>,
-    customInputState: CustomInputUiState,
     userProfile: UserProfileEntity,
-    todayCount: Int,
     bestScoreByItemId: Map<String, Int>,
     dailyChallengeSnapshot: DailyChallengeSnapshot,
-    unlockedBadgeCount: Int,
-    totalBadgeCount: Int,
+    weeklyCheckInStrip: List<WeekDayCheckIn>,
+    unlockedRewardIds: Set<String>,
     onOpenDailyChallenge: () -> Unit,
-    onSelectCategory: (PhoneticCategory) -> Unit,
-    onSelectSubGroup: (String?) -> Unit,
-    onOpenPractice: (PracticeItem) -> Unit,
-    onCustomInputChange: (String) -> Unit,
-    onSubmitCustomPhrase: () -> Unit,
-    onDeleteCustomPhrase: (String) -> Unit,
+    onStartChallengeStage: (ChallengeStage) -> Unit,
+    onOpenRewardShop: () -> Unit,
+    onOpenCategory: (PhoneticCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val allCategoryItems = remember(selectedCategory, customPhrases) {
-        if (selectedCategory == PhoneticCategory.CUSTOM) {
-            customPhrases
-        } else {
-            CuratedCurriculum.itemsForCategory(selectedCategory)
+    val equippedTitle = remember(userProfile.equippedTitleId) {
+        InkRewardCatalog.resolveTitle(userProfile.equippedTitleId)
+    }
+
+    val nextRewardGoal = remember(unlockedRewardIds, userProfile.inkJadePoints) {
+        InkRewardCatalog.allRewards
+            .filter { !it.isDefault && it.id !in unlockedRewardIds }
+            .minByOrNull { it.cost }
+    }
+
+    val categoryStats = remember(bestScoreByItemId, customPhrases) {
+        PhoneticCategory.entries.associateWith { cat ->
+            if (cat == PhoneticCategory.CUSTOM) {
+                customPhrases.size to customPhrases.size
+            } else {
+                val items = CuratedCurriculum.itemsForCategory(cat)
+                val mastered = items.count { (bestScoreByItemId[it.id] ?: 0) >= 85 }
+                mastered to items.size
+            }
         }
-    }
-
-    val subGroups = remember(selectedCategory) {
-        if (selectedCategory == PhoneticCategory.CUSTOM) {
-            emptyList()
-        } else {
-            CuratedCurriculum.subGroupsForCategory(selectedCategory)
-        }
-    }
-
-    val visibleItems = remember(allCategoryItems, selectedSubGroup) {
-        if (selectedSubGroup.isNullOrBlank()) {
-            allCategoryItems
-        } else {
-            allCategoryItems.filter { it.subGroup == selectedSubGroup }
-        }
-    }
-
-    val masteredInCategory = remember(allCategoryItems, bestScoreByItemId) {
-        allCategoryItems.count { (bestScoreByItemId[it.id] ?: 0) >= 85 }
-    }
-
-    val nextRecommendedInCategory = remember(allCategoryItems, bestScoreByItemId) {
-        allCategoryItems.firstOrNull { (bestScoreByItemId[it.id] ?: 0) < 85 }
-            ?: allCategoryItems.firstOrNull()
     }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Editorial Ink Hero Card
-        item(key = "hero_banner") {
-            InkHeroCard(
-                todayCount = todayCount,
-                dailyGoal = userProfile.dailyGoal,
+        // 1. Minimal Editorial Header
+        item(key = "minimal_header") {
+            MinimalHomeHeader(
+                equippedTitleName = equippedTitle.name,
                 streakDays = userProfile.streakDays,
-                totalUnitCount = CuratedCurriculum.allItems.size,
-                onQuickStartHF = {
-                    val hfItems = CuratedCurriculum.itemsForCategory(PhoneticCategory.HF_INITIALS)
-                    val target = hfItems.firstOrNull { (bestScoreByItemId[it.id] ?: 0) < 85 }
-                        ?: hfItems.first()
-                    onOpenPractice(target)
-                }
+                inkJadePoints = userProfile.inkJadePoints,
+                onOpenRewardShop = onOpenRewardShop
             )
         }
 
-        // 1.5 Daily Pinyin / Tongue-Twister Gauntlet Challenge Card
-        item(key = "daily_challenge_entry") {
-            DailyChallengeHomeCard(
+        // 2. 7-Day Weekly Ink Check-In Strip
+        item(key = "weekly_strip") {
+            WeeklyInkCheckInStrip(days = weeklyCheckInStrip)
+        }
+
+        // 3. Single Focus Card: Today's 2-Minute Daily Gauntlet
+        item(key = "today_focus_card") {
+            TodayFocusChallengeCard(
                 snapshot = dailyChallengeSnapshot,
-                unlockedBadgeCount = unlockedBadgeCount,
-                totalBadgeCount = totalBadgeCount,
-                onClick = onOpenDailyChallenge
+                currentPoints = userProfile.inkJadePoints,
+                nextRewardName = nextRewardGoal?.name,
+                nextRewardCost = nextRewardGoal?.cost,
+                onPrimaryAction = {
+                    if (dailyChallengeSnapshot.isAllCleared) {
+                        onOpenDailyChallenge()
+                    } else {
+                        val nextStage = dailyChallengeSnapshot.stages.firstOrNull { !it.isCleared }
+                            ?: dailyChallengeSnapshot.stages.first()
+                        onStartChallengeStage(nextStage)
+                    }
+                },
+                onOpenDetails = onOpenDailyChallenge
             )
         }
 
-        // 2. Category Selector Tabs with Exact Unit Counts
-        item(key = "category_selector") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "专项纠音课程",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "共 ${CuratedCurriculum.allItems.size} 节精品单元",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(PhoneticCategory.entries, key = { it.name }) { category ->
-                        val selected = category == selectedCategory
-                        val count = if (category == PhoneticCategory.CUSTOM) {
-                            customPhrases.size
-                        } else {
-                            CuratedCurriculum.itemsForCategory(category).size
-                        }
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectCategory(category) },
-                            label = {
-                                Text(
-                                    text = "${category.shortLabel} ($count)",
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            },
-                            modifier = Modifier.testTag("category_chip_${category.name.lowercase()}"),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
-        // 3. Category Progress Banner & Sub-Group Filter Bar (for curated categories)
-        if (selectedCategory != PhoneticCategory.CUSTOM) {
-            item(key = "category_progress_card") {
-                CategoryProgressBanner(
-                    category = selectedCategory,
-                    masteredCount = masteredInCategory,
-                    totalCount = allCategoryItems.size,
-                    onContinueNext = {
-                        nextRecommendedInCategory?.let(onOpenPractice)
-                    }
-                )
-            }
-
-            if (subGroups.size > 1) {
-                item(key = "subgroup_filters") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item(key = "subgroup_all") {
-                            FilterChip(
-                                selected = selectedSubGroup == null,
-                                onClick = { onSelectSubGroup(null) },
-                                label = {
-                                    Text(
-                                        text = "全部 (${allCategoryItems.size})",
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                },
-                                modifier = Modifier.testTag("subgroup_chip_all"),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.secondary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondary
-                                )
-                            )
-                        }
-                        items(subGroups, key = { it }) { group ->
-                            val groupCount = allCategoryItems.count { it.subGroup == group }
-                            FilterChip(
-                                selected = selectedSubGroup == group,
-                                onClick = { onSelectSubGroup(group) },
-                                label = {
-                                    Text(
-                                        text = "$group ($groupCount)",
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                },
-                                modifier = Modifier.testTag("subgroup_chip_$group"),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.secondary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondary
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Custom Phrase Entry Composer (when CUSTOM selected)
-        if (selectedCategory == PhoneticCategory.CUSTOM) {
-            item(key = "custom_composer") {
-                CustomPhraseComposerCard(
-                    state = customInputState,
-                    onInputChange = onCustomInputChange,
-                    onSubmit = onSubmitCustomPhrase
-                )
-            }
-        }
-
-        // 5. Drill Items List
-        if (visibleItems.isEmpty() && selectedCategory == PhoneticCategory.CUSTOM) {
-            item(key = "custom_empty") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "还没有保存的自定义词句",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "在上方输入您平时容易读错的词语或句子，立即注音并加入专属练声本。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        } else {
-            itemsIndexed(visibleItems, key = { _, item -> item.id }) { idx, item ->
-                PracticeItemCard(
-                    unitNumber = idx + 1,
-                    item = item,
-                    bestScore = bestScoreByItemId[item.id],
-                    onClick = { onOpenPractice(item) },
-                    onDeleteCustom = if (item.isCustom) {
-                        { onDeleteCustomPhrase(item.id) }
-                    } else null
-                )
-            }
-        }
-
-        item(key = "bottom_spacer") {
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-    }
-}
-
-@Composable
-private fun CategoryProgressBanner(
-    category: PhoneticCategory,
-    masteredCount: Int,
-    totalCount: Int,
-    onContinueNext: () -> Unit
-) {
-    val progress = if (totalCount > 0) masteredCount.toFloat() / totalCount else 0f
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        // 4. 2x2 Specialized Curriculum Grid
+        item(key = "curriculum_grid_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = category.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = category.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                FilledTonalButton(
-                    onClick = onContinueNext,
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("category_continue_next_button")
-                ) {
-                    Text("继续练声", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
                 Text(
-                    text = "达标进度（≥ 85 分）",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "专项课程",
+                    fontFamily = InkSerifFontFamily,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "共 ${CuratedCurriculum.allItems.size} 节 · 点击进入",
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
-                    text = "$masteredCount / $totalCount 单元",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.tertiary
-                )
             }
-
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = MaterialTheme.colorScheme.tertiary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            )
         }
-    }
-}
 
-@Composable
-private fun InkHeroCard(
-    todayCount: Int,
-    dailyGoal: Int,
-    streakDays: Int,
-    totalUnitCount: Int,
-    onQuickStartHF: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp)),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 2.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(198.dp)
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_ink_hero_banner_1797497781052),
-                contentDescription = stringResource(R.string.cd_hero_banner),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                Color(0xF0F8F4EC),
-                                Color(0xDCF8F4EC),
-                                Color(0x45F8F4EC)
-                            )
-                        )
-                    )
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
+        item(key = "curriculum_grid") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = "墨韵正音",
-                            fontFamily = InkSerifFontFamily,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color(0xFF1E1B18)
-                        )
-                        Text(
-                            text = "逐字吐纳 · $totalUnitCount 节分阶正音训练",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF5E564E)
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color(0xE6FCF9F4),
-                        border = BorderStroke(1.dp, Color(0xFFDDD3C3))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.LocalFireDepartment,
-                                contentDescription = null,
-                                tint = Color(0xFFB83B2A),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "连续 $streakDays 天 · 今日 $todayCount/$dailyGoal",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFF1E1B18)
-                            )
-                        }
-                    }
+                    val hf = categoryStats.getValue(PhoneticCategory.HF_INITIALS)
+                    CategoryGridTile(
+                        category = PhoneticCategory.HF_INITIALS,
+                        icon = Icons.Filled.GraphicEq,
+                        subtitle = "湖/福 · 花/发 辨音",
+                        progressText = "${hf.first} / ${hf.second} 已达标",
+                        progressRatio = if (hf.second > 0) hf.first.toFloat() / hf.second else 0f,
+                        onClick = { onOpenCategory(PhoneticCategory.HF_INITIALS) },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    val rn = categoryStats.getValue(PhoneticCategory.RETROFLEX_NASAL)
+                    CategoryGridTile(
+                        category = PhoneticCategory.RETROFLEX_NASAL,
+                        icon = Icons.Filled.RecordVoiceOver,
+                        subtitle = "z/zh · n/l · 前后鼻",
+                        progressText = "${rn.first} / ${rn.second} 已达标",
+                        progressRatio = if (rn.second > 0) rn.first.toFloat() / rn.second else 0f,
+                        onClick = { onOpenCategory(PhoneticCategory.RETROFLEX_NASAL) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "攻克 h/f 混淆与易错声韵",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFF1E1B18)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val tt = categoryStats.getValue(PhoneticCategory.TONES_TWISTERS)
+                    CategoryGridTile(
+                        category = PhoneticCategory.TONES_TWISTERS,
+                        icon = Icons.Outlined.MusicNote,
+                        subtitle = "五度调值 · 绕口令",
+                        progressText = "${tt.first} / ${tt.second} 已达标",
+                        progressRatio = if (tt.second > 0) tt.first.toFloat() / tt.second else 0f,
+                        onClick = { onOpenCategory(PhoneticCategory.TONES_TWISTERS) },
+                        modifier = Modifier.weight(1f)
                     )
-                    Button(
-                        onClick = onQuickStartHF,
-                        modifier = Modifier.testTag("hero_quick_start_hf_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFB83B2A),
-                            contentColor = Color(0xFFFFFBF7)
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.GraphicEq,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "开始 h 音节专项练习",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+
+                    val customCount = customPhrases.size
+                    CategoryGridTile(
+                        category = PhoneticCategory.CUSTOM,
+                        icon = Icons.Outlined.EditNote,
+                        subtitle = "自由输入自动注音",
+                        progressText = if (customCount > 0) "已收 $customCount 条词句" else "添加易错词句",
+                        progressRatio = if (customCount > 0) 1f else 0f,
+                        isCustom = true,
+                        onClick = { onOpenCategory(PhoneticCategory.CUSTOM) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
+        }
+
+        item(key = "bottom_spacer") {
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
 
 @Composable
-private fun CustomPhraseComposerCard(
-    state: CustomInputUiState,
-    onInputChange: (String) -> Unit,
-    onSubmit: () -> Unit
+private fun MinimalHomeHeader(
+    equippedTitleName: String,
+    streakDays: Int,
+    inkJadePoints: Int,
+    onOpenRewardShop: () -> Unit
 ) {
-    val quickSamples = listOf("湖畔春风拂红花", "黑化肥发灰灰化肥发黑", "凤凰飞过红花湖")
-
-    Surface(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = stringResource(R.string.custom_phrase_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
+                text = "墨韵正音",
+                fontFamily = InkSerifFontFamily,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
             )
-
-            OutlinedTextField(
-                value = state.inputText,
-                onValueChange = onInputChange,
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("custom_phrase_input"),
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.custom_phrase_hint),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                isError = state.errorMessage != null,
-                supportingText = state.errorMessage?.let { msg ->
-                    { Text(text = msg, color = MaterialTheme.colorScheme.error) }
-                },
-                maxLines = 3,
-                shape = RoundedCornerShape(14.dp)
-            )
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(quickSamples) { sample ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable { onInputChange(sample) }
-                    ) {
-                        Text(
-                            text = sample,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                        )
-                    }
-                }
-            }
-
-            Button(
-                onClick = onSubmit,
-                enabled = !state.isAnnotating,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("annotate_custom_phrase_button"),
-                shape = RoundedCornerShape(12.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenRewardShop)
             ) {
-                if (state.isAnnotating) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("正在生成拼音与重难点标注…")
-                } else {
+                Text(
+                    text = equippedTitleName,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        // Single compact status & reward-shop pill
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .clickable(onClick = onOpenRewardShop)
+                .testTag("home_reward_shop_pill")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Icon(
-                        imageVector = Icons.Outlined.AutoFixHigh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        imageVector = Icons.Outlined.LocalFireDepartment,
+                        contentDescription = "连续打卡",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.annotate_and_practice))
+                    Text(
+                        text = "${streakDays}天",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.outline
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WorkspacePremium,
+                        contentDescription = "墨玉兑礼",
+                        tint = OchreAmber,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "$inkJadePoints 墨玉",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = OchreAmber
+                    )
                 }
             }
-
-            SampleModeNoticeBanner()
         }
     }
 }
 
 @Composable
-private fun PracticeItemCard(
-    unitNumber: Int,
-    item: PracticeItem,
-    bestScore: Int?,
-    onClick: () -> Unit,
-    onDeleteCustom: (() -> Unit)?
-) {
-    val isMastered = (bestScore ?: 0) >= 85
-
+private fun WeeklyInkCheckInStrip(days: List<WeekDayCheckIn>) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .testTag("practice_item_${item.id}"),
+            .testTag("weekly_checkin_strip"),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isMastered) {
-                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            days.forEach { day ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = String.format("%02d", unitNumber),
+                        text = if (day.isToday) "今" else day.label,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
+                        color = if (day.isToday) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Text(
-                            text = item.focusPhoneme,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
+
+                    val dotBg = when {
+                        day.isChallengeCleared -> MaterialTheme.colorScheme.primary
+                        day.hasPracticed -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
+                        day.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        else -> MaterialTheme.colorScheme.surfaceContainerLow
                     }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-                    ) {
-                        Text(
-                            text = item.subGroup,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
+                    val dotBorder = when {
+                        day.isChallengeCleared -> MaterialTheme.colorScheme.primary
+                        day.hasPracticed -> MaterialTheme.colorScheme.tertiary
+                        day.isToday -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.outlineVariant
                     }
-                    if (bestScore != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (isMastered) {
+
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(dotBg)
+                            .border(
+                                width = if (day.isToday) 1.5.dp else 1.dp,
+                                color = dotBorder,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when {
+                            day.isChallengeCleared -> {
                                 Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
-                                    contentDescription = "已达标",
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(14.dp)
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = "已通关",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(modifier = Modifier.width(2.dp))
                             }
-                            Text(
-                                text = "${bestScore}分",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isMastered) {
-                                    MaterialTheme.colorScheme.tertiary
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                }
-                            )
+                            day.hasPracticed -> {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.tertiary)
+                                )
+                            }
                         }
-                    }
-                }
-
-                Text(
-                    text = item.text,
-                    fontFamily = InkSerifFontFamily,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Text(
-                    text = item.pinyin,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = "难度",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        repeat(3) { idx ->
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (idx < item.difficulty) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.outlineVariant
-                                        }
-                                    )
-                            )
-                        }
-                    }
-                    Text(
-                        text = item.contrastPair,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            if (onDeleteCustom != null) {
-                IconButton(
-                    onClick = onDeleteCustom,
-                    modifier = Modifier.testTag("delete_custom_${item.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.cd_delete_item),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = if (isMastered) {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            tint = if (isMastered) {
-                                MaterialTheme.colorScheme.tertiary
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                            modifier = Modifier.size(22.dp)
-                        )
                     }
                 }
             }
@@ -806,23 +416,24 @@ private fun PracticeItemCard(
 }
 
 @Composable
-private fun DailyChallengeHomeCard(
+private fun TodayFocusChallengeCard(
     snapshot: DailyChallengeSnapshot,
-    unlockedBadgeCount: Int,
-    totalBadgeCount: Int,
-    onClick: () -> Unit
+    currentPoints: Int,
+    nextRewardName: String?,
+    nextRewardCost: Int?,
+    onPrimaryAction: () -> Unit,
+    onOpenDetails: () -> Unit
 ) {
-    val progress = (snapshot.clearedCount.toFloat() / snapshot.stages.size.coerceAtLeast(1))
-        .coerceIn(0f, 1f)
+    val surfaceBg = MaterialTheme.colorScheme.surfaceContainerLowest
+    val nextStage = snapshot.stages.firstOrNull { !it.isCleared } ?: snapshot.stages.firstOrNull()
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(22.dp))
             .testTag("home_daily_challenge_card"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(22.dp),
+        color = surfaceBg,
         border = BorderStroke(
             width = 1.dp,
             color = if (snapshot.isAllCleared) {
@@ -831,141 +442,299 @@ private fun DailyChallengeHomeCard(
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
             }
         ),
-        shadowElevation = 1.dp
+        shadowElevation = 2.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (snapshot.isAllCleared) {
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer
-                        },
-                        modifier = Modifier.size(46.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.EmojiEvents,
-                                contentDescription = "每日闯关与墨韵徽章",
-                                tint = if (snapshot.isAllCleared) {
-                                    MaterialTheme.colorScheme.tertiary
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                },
-                                modifier = Modifier.size(24.dp)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Subtle theme-aware ink wash backdrop
+            Image(
+                painter = painterResource(id = R.drawable.img_ink_hero_banner_1797497781052),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .alpha(0.14f)
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                surfaceBg.copy(alpha = 0.72f),
+                                surfaceBg.copy(alpha = 0.94f)
                             )
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "今日三关闯关打卡",
-                            fontFamily = InkSerifFontFamily,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        Text(
-                            text = if (snapshot.isAllCleared) {
-                                "今日三关已全部通关 · 均分 ${snapshot.todayAverageScore} 分"
-                            } else {
-                                "h/f 辨音 + 平翘舌 + 绕口令 · 已解锁 $unlockedBadgeCount/$totalBadgeCount 枚徽章"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                    )
+            )
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (snapshot.isAllCleared) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = if (snapshot.isAllCleared) "生成海报" else "去闯关",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (snapshot.isAllCleared) {
-                                MaterialTheme.colorScheme.onTertiary
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
-                            }
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = if (snapshot.isAllCleared) {
-                                MaterialTheme.colorScheme.onTertiary
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
-                            },
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Header row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = if (snapshot.isAllCleared) "今日三关已圆满通关" else "今日正音 · 约 2 分钟",
+                            fontFamily = InkSerifFontFamily,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (snapshot.isAllCleared) {
+                                "今日均分 ${snapshot.todayAverageScore} 分 · 打卡海报已就绪"
+                            } else {
+                                "三关精练：辨音开声 → 声韵精练 → 绕口终试"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    TextButton(
+                        onClick = onOpenDetails,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("home_challenge_details_button")
+                    ) {
+                        Text(
+                            text = "${snapshot.clearedCount}/3 关",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (snapshot.isAllCleared) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                    }
+                }
+
+                // 3-stage compact progress pills
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val shortTitles = listOf("辨音", "声韵", "绕口")
+                    snapshot.stages.forEachIndexed { idx, stage ->
+                        val active = !snapshot.isAllCleared && stage.stageNumber == nextStage?.stageNumber
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            color = when {
+                                stage.isCleared -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                                active -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = if (stage.isCleared) {
+                                        "${shortTitles.getOrElse(idx) { "第${idx + 1}关" }} ${stage.score}分"
+                                    } else {
+                                        "0${idx + 1} ${shortTitles.getOrElse(idx) { "" }}"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active || stage.isCleared) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = when {
+                                        stage.isCleared -> MaterialTheme.colorScheme.onTertiaryContainer
+                                        active -> MaterialTheme.colorScheme.onPrimaryContainer
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Next stage preview text (if not yet cleared)
+                if (!snapshot.isAllCleared && nextStage != null) {
                     Text(
-                        text = "今日进度 ${snapshot.clearedCount}/${snapshot.stages.size} 关 · 连续闯关 ${snapshot.challengeStreakDays} 天",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "墨韵徽章 $unlockedBadgeCount/$totalBadgeCount",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
+                        text = "下一关：${nextStage.item.text}（${nextStage.item.focusPhoneme}）",
+                        fontFamily = InkSerifFontFamily,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { progress },
+
+                // Single Primary CTA on Home Screen
+                Button(
+                    onClick = onPrimaryAction,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = if (snapshot.isAllCleared) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        .height(48.dp)
+                        .testTag("hero_quick_start_hf_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (snapshot.isAllCleared) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                ) {
+                    Icon(
+                        imageVector = if (snapshot.isAllCleared) Icons.Outlined.AutoAwesome else Icons.Filled.GraphicEq,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (snapshot.isAllCleared) {
+                            "查看徽章并生成打卡海报"
+                        } else {
+                            "开始今日第 ${nextStage?.stageNumber ?: 1} 关"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                // Motivation footer for Ink-Jade rewards
+                val rewardHint = when {
+                    !snapshot.isAllCleared -> "通关今日三关可得 +${InkRewardCatalog.POINTS_DAILY_CHALLENGE_CLEAR} 墨玉"
+                    nextRewardName != null && nextRewardCost != null -> {
+                        val diff = (nextRewardCost - currentPoints).coerceAtLeast(0)
+                        if (diff == 0) {
+                            "墨玉已足够兑换「$nextRewardName」，点击右上角墨玉前往兑礼"
+                        } else {
+                            "距兑换「$nextRewardName」还差 $diff 墨玉"
+                        }
+                    }
+                    else -> "已集齐全部国风雅号与印章，继续保持每日清音！"
+                }
+                Text(
+                    text = rewardHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
     }
 }
 
+@Composable
+private fun CategoryGridTile(
+    category: PhoneticCategory,
+    icon: ImageVector,
+    subtitle: String,
+    progressText: String,
+    progressRatio: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isCustom: Boolean = false
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .testTag("category_tile_${category.name.lowercase()}"),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isCustom) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (isCustom) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = category.shortLabel,
+                    fontFamily = InkSerifFontFamily,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    text = progressText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isCustom) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.tertiary
+                    }
+                )
+                if (!isCustom) {
+                    LinearProgressIndicator(
+                        progress = { progressRatio.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                }
+            }
+        }
+    }
+}

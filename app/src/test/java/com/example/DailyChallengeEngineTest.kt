@@ -97,6 +97,28 @@ class DailyChallengeEngineTest {
         assertTrue(badges.getValue("badge_master_90").unlocked)
     }
 
+    @Test
+    fun buildCurrentWeekStrip_returnsSevenDaysMondayToSundayWithAccurateFlags() {
+        // 2026-05-15 is a Friday
+        val friday = calendarMillis(2026, Calendar.MAY, 15, 10, 30)
+        val mondayKey = "2026-05-11"
+        val wednesdayKey = "2026-05-13"
+        val fridayKey = "2026-05-15"
+
+        val strip = DailyChallengeEngine.buildCurrentWeekStrip(
+            practicedDayKeys = setOf(mondayKey, fridayKey),
+            completedChallengeDayKeys = setOf(wednesdayKey),
+            nowMillis = friday
+        )
+
+        assertEquals(7, strip.size)
+        assertEquals(listOf("一", "二", "三", "四", "五", "六", "日"), strip.map { it.label })
+        assertTrue(strip[0].hasPracticed && !strip[0].isChallengeCleared)
+        assertTrue(strip[2].hasPracticed && strip[2].isChallengeCleared)
+        assertTrue(strip[4].isToday && strip[4].hasPracticed && !strip[4].isFuture)
+        assertTrue(strip[5].isFuture && strip[6].isFuture)
+    }
+
     private fun completedLog(dayKey: String, s1: Int, s2: Int, s3: Int): DailyChallengeLogEntity {
         return DailyChallengeLogEntity(
             dayKey = dayKey,

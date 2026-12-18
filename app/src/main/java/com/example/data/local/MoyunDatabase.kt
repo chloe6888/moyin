@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MistakeItemEntity::class,
         CustomPhraseEntity::class,
         UserProfileEntity::class,
-        DailyChallengeLogEntity::class
+        DailyChallengeLogEntity::class,
+        UnlockedRewardEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class MoyunDatabase : RoomDatabase() {
@@ -62,6 +63,23 @@ abstract class MoyunDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN inkJadePoints INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN equippedTitleId TEXT NOT NULL DEFAULT 'title_default'")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN equippedSealId TEXT NOT NULL DEFAULT 'seal_default'")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `unlocked_rewards` (
+                        `rewardId` TEXT NOT NULL,
+                        `unlockedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`rewardId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): MoyunDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -69,7 +87,7 @@ abstract class MoyunDatabase : RoomDatabase() {
                     MoyunDatabase::class.java,
                     "moyun_zhengyin.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

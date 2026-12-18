@@ -13,6 +13,8 @@ import com.example.data.curriculum.CuratedCurriculum
 import com.example.data.curriculum.DailyChallengeEngine
 import com.example.data.curriculum.DailyChallengeSnapshot
 import com.example.data.curriculum.InkBadge
+import com.example.data.curriculum.InkRewardCatalog
+import com.example.data.curriculum.WeekDayCheckIn
 import com.example.data.local.CategoryStatsRow
 import com.example.data.local.MistakeItemEntity
 import com.example.data.local.PracticeRecordEntity
@@ -88,6 +90,12 @@ class MoyunViewModel(
 
     private val _showDailyChallenge = MutableStateFlow(false)
     val showDailyChallenge: StateFlow<Boolean> = _showDailyChallenge.asStateFlow()
+
+    private val _showRewardShop = MutableStateFlow(false)
+    val showRewardShop: StateFlow<Boolean> = _showRewardShop.asStateFlow()
+
+    private val _activeCategoryDetail = MutableStateFlow<PhoneticCategory?>(null)
+    val activeCategoryDetail: StateFlow<PhoneticCategory?> = _activeCategoryDetail.asStateFlow()
 
     private val _selectedCategory = MutableStateFlow(PhoneticCategory.HF_INITIALS)
     val selectedCategory: StateFlow<PhoneticCategory> = _selectedCategory.asStateFlow()
@@ -171,10 +179,39 @@ class MoyunViewModel(
     val userProfile: StateFlow<UserProfileEntity> = repository.userProfile
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserProfileEntity())
 
+    val unlockedRewardIds: StateFlow<Set<String>> = repository.unlockedRewardIds
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            setOf(InkRewardCatalog.DEFAULT_TITLE_ID, InkRewardCatalog.DEFAULT_SEAL_ID)
+        )
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val todayCount: StateFlow<Int> = _currentDayStartMillis
         .flatMapLatest { startOfDay -> repository.observeTodayPracticeCount(startOfDay) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val weeklyCheckInStrip: StateFlow<List<WeekDayCheckIn>> = _currentDayStartMillis
+        .flatMapLatest { dayStart ->
+            val weekStart = DailyChallengeEngine.startOfWeekMondayMillis(dayStart)
+            combine(
+                repository.observePracticedDayKeysSince(weekStart),
+                repository.challengeLogs
+            ) { practicedKeys, logs ->
+                val clearedKeys = logs.filter { it.completed }.mapTo(HashSet()) { it.dayKey }
+                DailyChallengeEngine.buildCurrentWeekStrip(
+                    practicedDayKeys = practicedKeys,
+                    completedChallengeDayKeys = clearedKeys,
+                    nowMillis = dayStart
+                )
+            }
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            DailyChallengeEngine.buildCurrentWeekStrip(emptySet(), emptySet())
+        )
 
     val dailyChallengeSnapshot: StateFlow<DailyChallengeSnapshot> = combine(
         repository.challengeLogs,
@@ -209,17 +246,41 @@ class MoyunViewModel(
         audioEngine.stopDemo()
         audioEngine.stopPlayback()
         _showDailyChallenge.value = false
+        _showRewardShop.value = false
+        _activeCategoryDetail.value = null
         _currentTab.value = tab
     }
 
     fun openDailyChallenge() {
         audioEngine.stopDemo()
         audioEngine.stopPlayback()
+        _showRewardShop.value = false
         _showDailyChallenge.value = true
     }
 
     fun closeDailyChallenge() {
         _showDailyChallenge.value = false
+    }
+
+    fun openRewardShop() {
+        audioEngine.stopDemo()
+        audioEngine.stopPlayback()
+        _showDailyChallenge.value = false
+        _showRewardShop.value = true
+    }
+
+    fun closeRewardShop() {
+        _showRewardShop.value = false
+    }
+
+    fun openCategoryDetail(category: PhoneticCategory) {
+        _selectedCategory.value = category
+        _selectedSubGroup.value = null
+        _activeCategoryDetail.value = category
+    }
+
+    fun closeCategoryDetail() {
+        _activeCategoryDetail.value = null
     }
 
     fun selectCategory(category: PhoneticCategory) {
@@ -381,7 +442,7 @@ class MoyunViewModel(
                     durationMs = clip.durationMs,
                     peakAmplitude = clip.peakAmplitude
                 )
-                repository.saveEvaluation(item, evaluation)
+                val earnedPoints = repository.saveEvaluation(item, evaluation)
 
                 // Update daily challenge progress if practicing a stage
                 if (challengeStage != null) {
@@ -390,10 +451,13 @@ class MoyunViewModel(
                         score = evaluation.overallScore
                     )
                     if (newlyCompletedAll) {
-                        _snackbarMessage.value = "恭喜！今日三关圆满通关，已解锁墨韵徽章并可生成打卡海报！"
+                        val totalPoints = earnedPoints + InkRewardCatalog.POINTS_DAILY_CHALLENGE_CLEAR
+                        _snackbarMessage.value = "今日三关圆满通关！获得 +$totalPoints 墨玉，已解锁墨韵徽章与打卡海报"
                     } else {
-                        _snackbarMessage.value = "第 $challengeStage 关已通关（${evaluation.overallScore} 分）！"
+                        _snackbarMessage.value = "第 $challengeStage 关已通关（${evaluation.overallScore} 分）· 墨玉 +$earnedPoints"
                     }
+                } else {
+                    _snackbarMessage.value = "评测完成（${evaluation.overallScore} 分）· 墨玉 +$earnedPoints"
                 }
 
                 val firstIssueIdx = evaluation.charDiagnostics.indexOfFirst {
@@ -530,6 +594,28 @@ class MoyunViewModel(
         viewModelScope.launch {
             repository.updateDailyGoal(goal)
             _snackbarMessage.value = "每日练声目标已更新为 $goal 句"
+        }
+    }
+
+    fun redeemReward(rewardId: String) {
+        viewModelScope.launch {
+            val result = repository.redeemReward(rewardId)
+            result.onSuccess { reward ->
+                _snackbarMessage.value = "已兑换并佩戴「${reward.name}」！"
+            }.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "兑换失败，请重试"
+            }
+        }
+    }
+
+    fun equipReward(rewardId: String) {
+        viewModelScope.launch {
+            val result = repository.equipReward(rewardId)
+            result.onSuccess { reward ->
+                _snackbarMessage.value = "已佩戴「${reward.name}」"
+            }.onFailure { err ->
+                _snackbarMessage.value = err.message ?: "佩戴失败，请重试"
+            }
         }
     }
 

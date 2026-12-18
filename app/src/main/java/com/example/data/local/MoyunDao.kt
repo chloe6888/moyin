@@ -32,6 +32,9 @@ interface MoyunDao {
     @Query("SELECT * FROM practice_records ORDER BY timestampMillis DESC LIMIT 60")
     fun observeRecentRecords(): Flow<List<PracticeRecordEntity>>
 
+    @Query("SELECT timestampMillis FROM practice_records WHERE timestampMillis >= :sinceMillis")
+    fun observePracticeTimestampsSince(sinceMillis: Long): Flow<List<Long>>
+
     @Query("SELECT itemId, MAX(overallScore) AS bestScore FROM practice_records GROUP BY itemId")
     fun observeBestScoreByItem(): Flow<List<ItemBestScoreRow>>
 
@@ -110,4 +113,14 @@ interface MoyunDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertChallengeLog(log: DailyChallengeLogEntity)
+
+    // Unlocked Virtual Rewards
+    @Query("SELECT * FROM unlocked_rewards ORDER BY unlockedAtMillis DESC")
+    fun observeUnlockedRewards(): Flow<List<UnlockedRewardEntity>>
+
+    @Query("SELECT * FROM unlocked_rewards WHERE rewardId = :rewardId LIMIT 1")
+    suspend fun getUnlockedRewardOnce(rewardId: String): UnlockedRewardEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertUnlockedReward(reward: UnlockedRewardEntity)
 }

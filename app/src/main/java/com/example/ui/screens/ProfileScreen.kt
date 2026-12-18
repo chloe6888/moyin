@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.curriculum.InkRewardCatalog
 import com.example.data.local.CategoryStatsRow
 import com.example.data.local.PracticeRecordEntity
 import com.example.data.local.PracticeStatsAggregate
@@ -44,6 +46,7 @@ import com.example.ui.components.PronunciationRadarCard
 import com.example.ui.components.RadarDimension
 import com.example.ui.components.SampleModeNoticeBanner
 import com.example.ui.theme.InkSerifFontFamily
+import com.example.ui.theme.OchreAmber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,10 +62,17 @@ fun ProfileScreen(
     unlockedBadgeCount: Int,
     totalBadgeCount: Int,
     onOpenDailyChallenge: () -> Unit,
+    onOpenRewardShop: () -> Unit,
     onUpdateDailyGoal: (Int) -> Unit,
     onPracticeCategory: (PhoneticCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val equippedTitle = remember(userProfile.equippedTitleId) {
+        InkRewardCatalog.resolveTitle(userProfile.equippedTitleId)
+    }
+    val equippedSeal = remember(userProfile.equippedSealId) {
+        InkRewardCatalog.resolveSeal(userProfile.equippedSealId)
+    }
     val hasRecords = overallStats.totalCount > 0
     val avgScore = remember(overallStats) {
         if (overallStats.totalCount == 0) 0 else (overallStats.avgOverall ?: 0.0).toInt()
@@ -143,17 +153,51 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "title") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "练声档案",
-                    fontFamily = InkSerifFontFamily,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "记录每一次吐字归音的细微进步",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "练声档案",
+                            fontFamily = InkSerifFontFamily,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenRewardShop)
+                        ) {
+                            Text(
+                                text = equippedTitle.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "记录每一次吐字归音的细微进步",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                SealPreviewEmblem(
+                    sealChars = equippedSeal.sealChars,
+                    active = true,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onOpenRewardShop)
                 )
             }
         }
@@ -292,6 +336,71 @@ fun ProfileScreen(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        // 2.6 Ink-Jade Reward Shop Entry
+        item(key = "reward_shop_entry") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onOpenRewardShop)
+                    .testTag("profile_open_reward_shop_card"),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, OchreAmber.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = OchreAmber.copy(alpha = 0.14f),
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.WorkspacePremium,
+                                    contentDescription = "墨韵兑礼",
+                                    tint = OchreAmber,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "墨韵兑礼 · ${userProfile.inkJadePoints} 墨玉",
+                                fontFamily = InkSerifFontFamily,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "兑换专属国风雅号与印章篆文，彰显正音修为",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    FilledTonalButton(
+                        onClick = onOpenRewardShop,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text("去兑换", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

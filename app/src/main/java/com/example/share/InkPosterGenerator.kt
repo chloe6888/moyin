@@ -37,7 +37,9 @@ object InkPosterGenerator {
         snapshot: DailyChallengeSnapshot,
         featuredBadge: InkBadge?,
         radarScores: List<Pair<String, Int>>,
-        style: PosterThemeStyle
+        style: PosterThemeStyle,
+        equippedTitle: String? = null,
+        equippedSealChars: String? = null
     ): Bitmap {
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -103,7 +105,12 @@ object InkPosterGenerator {
             textSize = 28f
             color = primaryColor
         }
-        canvas.drawText("每日拼音与绕口令闯关打卡", 106f, 224f, subtitlePaint)
+        val subtitleLine = if (!equippedTitle.isNullOrBlank()) {
+            "$equippedTitle · 每日拼音与绕口令闯关打卡"
+        } else {
+            "每日拼音与绕口令闯关打卡"
+        }
+        canvas.drawText(subtitleLine, 106f, 224f, subtitlePaint)
 
         val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = sansTypeface
@@ -112,13 +119,15 @@ object InkPosterGenerator {
         }
         canvas.drawText(snapshot.displayDate, 106f, 268f, datePaint)
 
-        // Top-right small status seal
+        // Top-right small status seal (uses equipped custom seal when provided)
+        val topSealText = equippedSealChars?.takeIf { it.isNotBlank() }
+            ?: if (snapshot.isAllCleared) "三关圆满" else "勤学正音"
         drawSealStamp(
             canvas = canvas,
             cx = WIDTH - 170f,
             cy = 186f,
             size = 112f,
-            sealText = if (snapshot.isAllCleared) "三关圆满" else "勤学正音",
+            sealText = topSealText,
             sealColor = primaryColor,
             serifTypeface = serifTypeface
         )

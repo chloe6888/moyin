@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.curriculum.CuratedCurriculum
+import com.example.data.curriculum.InkRewardCatalog
 import com.example.data.local.MoyunDatabase
 import com.example.data.model.ArticulationGuideId
 import com.example.data.model.CustomPhraseAnnotation
@@ -107,6 +108,38 @@ class PracticeDataRepositoryTest {
         assertTrue(repository.recordChallengeStageResult(3, 91))
         // Repeating a stage on the same day should not trigger "newly completed" again
         assertFalse(repository.recordChallengeStageResult(3, 95))
+    }
+
+    @Test
+    fun inkJadePoints_andRewardRedemption_workEndToEnd() = runTest {
+        val item = CuratedCurriculum.allItems.first()
+
+        // 1. Practice >= 90 earns 10 + 5 = 15 points
+        val earned1 = repository.saveEvaluation(item, fakeEvaluation(overall = 92))
+        assertEquals(15, earned1)
+
+        // 2. Completing all 3 daily stages awards +50 points -> total 65 points
+        repository.recordChallengeStageResult(1, 85)
+        repository.recordChallengeStageResult(2, 86)
+        repository.recordChallengeStageResult(3, 90)
+        assertEquals(65, repository.userProfile.first().inkJadePoints)
+
+        // 3. Cannot redeem an 80-point seal yet
+        val failResult = repository.redeemReward("seal_qingyin")
+        assertTrue(failResult.isFailure)
+
+        // 4. Can redeem a 60-point title ("润墨书生"), deducting to 5 points and auto-equipping
+        val redeemResult = repository.redeemReward("title_runmo")
+        assertTrue(redeemResult.isSuccess)
+        val profileAfterRedeem = repository.userProfile.first()
+        assertEquals(5, profileAfterRedeem.inkJadePoints)
+        assertEquals("title_runmo", profileAfterRedeem.equippedTitleId)
+        assertTrue("title_runmo" in repository.unlockedRewardIds.first())
+
+        // 5. Can switch back to default title without spending points
+        val equipDefault = repository.equipReward(InkRewardCatalog.DEFAULT_TITLE_ID)
+        assertTrue(equipDefault.isSuccess)
+        assertEquals(InkRewardCatalog.DEFAULT_TITLE_ID, repository.userProfile.first().equippedTitleId)
     }
 
     private fun fakeEvaluation(

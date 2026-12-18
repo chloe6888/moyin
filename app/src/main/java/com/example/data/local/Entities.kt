@@ -54,7 +54,16 @@ data class UserProfileEntity(
     val nickname: String = "墨韵学友",
     val dailyGoal: Int = 5,
     val streakDays: Int = 0,
-    val lastPracticeDayKey: String = ""
+    val lastPracticeDayKey: String = "",
+    val inkJadePoints: Int = 0,
+    val equippedTitleId: String = "title_default",
+    val equippedSealId: String = "seal_default"
+)
+
+@Entity(tableName = "unlocked_rewards")
+data class UnlockedRewardEntity(
+    @PrimaryKey val rewardId: String,
+    val unlockedAtMillis: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "daily_challenge_logs")

@@ -1,6 +1,9 @@
 package com.example.data.repository
 
 import com.example.data.curriculum.DailyChallengeEngine
+import com.example.data.curriculum.InkRewardCatalog
+import com.example.data.curriculum.InkRewardItem
+import com.example.data.curriculum.RewardKind
 import com.example.data.local.CategoryStatsRow
 import com.example.data.local.CustomPhraseEntity
 import com.example.data.local.DailyChallengeLogEntity
@@ -8,6 +11,7 @@ import com.example.data.local.MistakeItemEntity
 import com.example.data.local.MoyunDao
 import com.example.data.local.PracticeRecordEntity
 import com.example.data.local.PracticeStatsAggregate
+import com.example.data.local.UnlockedRewardEntity
 import com.example.data.local.UserProfileEntity
 import com.example.data.model.ArticulationGuideId
 import com.example.data.model.CustomPhraseAnnotation
@@ -65,16 +69,34 @@ class PracticeDataRepository(private val dao: MoyunDao) {
         it ?: UserProfileEntity()
     }
 
+    val unlockedRewardIds: Flow<Set<String>> = dao.observeUnlockedRewards().map { rows ->
+        buildSet {
+            add(InkRewardCatalog.DEFAULT_TITLE_ID)
+            add(InkRewardCatalog.DEFAULT_SEAL_ID)
+            rows.forEach { add(it.rewardId) }
+        }
+    }
+
     fun observeTodayPracticeCount(
         startOfDayMillis: Long = DailyChallengeEngine.startOfDayMillis()
     ): Flow<Int> {
         return dao.observeTodayCount(startOfDayMillis)
     }
 
+    fun observePracticedDayKeysSince(sinceMillis: Long): Flow<Set<String>> {
+        return dao.observePracticeTimestampsSince(sinceMillis).map { timestamps ->
+            timestamps.mapTo(HashSet()) { DailyChallengeEngine.todayDayKey(it) }
+        }
+    }
+
+    /**
+     * Persists the evaluation result, updates mistake mastery & streak, and awards ink-jade points.
+     * Returns the total ink-jade points earned from this practice.
+     */
     suspend fun saveEvaluation(
         item: PracticeItem,
         evaluation: PronunciationEvaluation
-    ) {
+    ): Int {
         val now = System.currentTimeMillis()
         dao.insertRecord(
             PracticeRecordEntity(
@@ -93,11 +115,19 @@ class PracticeDataRepository(private val dao: MoyunDao) {
             )
         )
 
+        var earnedPoints = InkRewardCatalog.POINTS_PER_PRACTICE
+        if (evaluation.overallScore >= 90) {
+            earnedPoints += InkRewardCatalog.POINTS_HIGH_SCORE_BONUS
+        }
+
         // Update existing mistake item if present
         val existingMistake = dao.getMistakeById(item.id)
         if (existingMistake != null) {
             val newBest = maxOf(existingMistake.bestScore, evaluation.overallScore)
             val isNowMastered = existingMistake.mastered || evaluation.overallScore >= 88
+            if (!existingMistake.mastered && isNowMastered) {
+                earnedPoints += InkRewardCatalog.POINTS_MISTAKE_MASTERED
+            }
             dao.upsertMistake(
                 existingMistake.copy(
                     latestScore = evaluation.overallScore,
@@ -110,7 +140,7 @@ class PracticeDataRepository(private val dao: MoyunDao) {
             )
         }
 
-        // Update streak in profile using DST-safe calendar day arithmetic
+        // Update streak and ink-jade balance in profile using DST-safe calendar day arithmetic
         val currentProfile = dao.getProfileOnce() ?: UserProfileEntity()
         val todayKey = DailyChallengeEngine.todayDayKey(now)
         val yesterdayKey = DailyChallengeEngine.todayDayKey(DailyChallengeEngine.previousDayMillis(now))
@@ -122,9 +152,11 @@ class PracticeDataRepository(private val dao: MoyunDao) {
         dao.upsertProfile(
             currentProfile.copy(
                 streakDays = updatedStreak,
-                lastPracticeDayKey = todayKey
+                lastPracticeDayKey = todayKey,
+                inkJadePoints = currentProfile.inkJadePoints + earnedPoints
             )
         )
+        return earnedPoints
     }
 
     suspend fun addOrUpdateMistake(
@@ -199,7 +231,7 @@ class PracticeDataRepository(private val dao: MoyunDao) {
 
     /**
      * Records a stage score for today's 3-stage gauntlet.
-     * Returns true if this action newly completed all 3 stages for today.
+     * Awards bonus ink-jade points and returns true if this action newly completed all 3 stages for today.
      */
     suspend fun recordChallengeStageResult(stageNumber: Int, score: Int): Boolean {
         val now = System.currentTimeMillis()
@@ -224,7 +256,56 @@ class PracticeDataRepository(private val dao: MoyunDao) {
             completedAtMillis = if (allCleared && updated.completedAtMillis == 0L) now else updated.completedAtMillis
         )
         dao.upsertChallengeLog(finalLog)
-        return allCleared && !wasAlreadyCompleted
+        val newlyCompleted = allCleared && !wasAlreadyCompleted
+        if (newlyCompleted) {
+            val profile = dao.getProfileOnce() ?: UserProfileEntity()
+            dao.upsertProfile(
+                profile.copy(inkJadePoints = profile.inkJadePoints + InkRewardCatalog.POINTS_DAILY_CHALLENGE_CLEAR)
+            )
+        }
+        return newlyCompleted
+    }
+
+    suspend fun redeemReward(rewardId: String): Result<InkRewardItem> {
+        val reward = InkRewardCatalog.findById(rewardId)
+            ?: return Result.failure(IllegalArgumentException("未找到该兑礼项"))
+        if (reward.isDefault || dao.getUnlockedRewardOnce(rewardId) != null) {
+            return equipReward(rewardId)
+        }
+        val profile = dao.getProfileOnce() ?: UserProfileEntity()
+        if (profile.inkJadePoints < reward.cost) {
+            val shortage = reward.cost - profile.inkJadePoints
+            return Result.failure(IllegalStateException("墨玉不足，还差 $shortage 墨玉"))
+        }
+        dao.insertUnlockedReward(UnlockedRewardEntity(rewardId = reward.id))
+        val updatedProfile = when (reward.kind) {
+            RewardKind.TITLE -> profile.copy(
+                inkJadePoints = profile.inkJadePoints - reward.cost,
+                equippedTitleId = reward.id
+            )
+            RewardKind.SEAL -> profile.copy(
+                inkJadePoints = profile.inkJadePoints - reward.cost,
+                equippedSealId = reward.id
+            )
+        }
+        dao.upsertProfile(updatedProfile)
+        return Result.success(reward)
+    }
+
+    suspend fun equipReward(rewardId: String): Result<InkRewardItem> {
+        val reward = InkRewardCatalog.findById(rewardId)
+            ?: return Result.failure(IllegalArgumentException("未找到该兑礼项"))
+        val isOwned = reward.isDefault || dao.getUnlockedRewardOnce(rewardId) != null
+        if (!isOwned) {
+            return Result.failure(IllegalStateException("尚未兑换「${reward.name}」"))
+        }
+        val profile = dao.getProfileOnce() ?: UserProfileEntity()
+        val updatedProfile = when (reward.kind) {
+            RewardKind.TITLE -> profile.copy(equippedTitleId = reward.id)
+            RewardKind.SEAL -> profile.copy(equippedSealId = reward.id)
+        }
+        dao.upsertProfile(updatedProfile)
+        return Result.success(reward)
     }
 
     private fun parseHighlightIndices(csv: String): List<Int> {

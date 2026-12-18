@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,6 +77,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -240,39 +242,83 @@ fun PracticeStudioScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilledTonalButton(
                             onClick = onPlayStandardDemo,
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .testTag("play_standard_demo_button"),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            colors = if (isSpeakingDemo) {
+                                ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            } else {
+                                ButtonDefaults.filledTonalButtonColors()
+                            }
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                imageVector = if (isSpeakingDemo) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isSpeakingDemo) "正在示范…" else "标准示范")
+                            Text(
+                                text = stringResource(
+                                    if (isSpeakingDemo) R.string.stop_standard_demo else R.string.play_standard_demo
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
+                        val canPlayRecording = state.lastRecordingFile != null && state.phase !is StudioPhase.Recording
                         OutlinedButton(
                             onClick = onPlayUserRecording,
-                            enabled = state.lastRecordingFile != null && state.phase !is StudioPhase.Recording,
+                            enabled = canPlayRecording,
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .testTag("play_user_recording_button"),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            border = BorderStroke(
+                                width = if (isPlayingUserAudio) 1.5.dp else 1.dp,
+                                color = when {
+                                    !canPlayRecording -> MaterialTheme.colorScheme.outlineVariant
+                                    isPlayingUserAudio -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.outline
+                                }
+                            ),
+                            colors = if (isPlayingUserAudio) {
+                                ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                ButtonDefaults.outlinedButtonColors()
+                            }
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.PlayCircleOutline,
+                                imageVector = if (isPlayingUserAudio) Icons.Filled.Stop else Icons.Filled.PlayCircleOutline,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isPlayingUserAudio) "回放中…" else "原音回放")
+                            Text(
+                                text = stringResource(
+                                    if (isPlayingUserAudio) R.string.stop_user_recording else R.string.play_user_recording
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
@@ -743,15 +789,18 @@ private fun EvaluationResultCard(
             // Action Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
                     onClick = onAddToMistakes,
                     enabled = !isAddedToMistakes,
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .testTag("add_to_mistakes_button"),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Icon(
                         imageVector = if (isAddedToMistakes) Icons.Filled.BookmarkAdded else Icons.Outlined.BookmarkAdd,
@@ -764,7 +813,10 @@ private fun EvaluationResultCard(
                             stringResource(R.string.in_mistake_book)
                         } else {
                             stringResource(R.string.add_to_mistakes)
-                        }
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -772,8 +824,10 @@ private fun EvaluationResultCard(
                     onClick = onNextItem,
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .testTag("studio_next_item_button"),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary
                     )
@@ -783,7 +837,12 @@ private fun EvaluationResultCard(
                         1, 2 -> "进入下一关"
                         else -> "下一句练习"
                     }
-                    Text(nextLabel)
+                    Text(
+                        text = nextLabel,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,

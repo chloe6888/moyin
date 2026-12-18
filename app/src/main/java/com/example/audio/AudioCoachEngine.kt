@@ -193,42 +193,46 @@ class AudioCoachEngine(private val context: Context) {
     fun playUserRecording(file: File) {
         stopDemo()
         stopPlayback()
-        if (!file.exists() || file.length() == 0L) return
+        if (!file.exists() || file.length() == 0L) {
+            _ttsNotice.value = "当前暂无可回放的录音文件，请重新录音后再试。"
+            return
+        }
         try {
-            val player = MediaPlayer().apply {
-                setDataSource(file.absolutePath)
-                setOnCompletionListener {
-                    _isPlayingUserAudio.value = false
-                    stopPlayback()
-                }
-                setOnErrorListener { _, _, _ ->
-                    _isPlayingUserAudio.value = false
-                    stopPlayback()
-                    true
-                }
-                prepare()
-                start()
+            val player = MediaPlayer()
+            player.setDataSource(file.absolutePath)
+            player.setOnCompletionListener {
+                stopPlayback()
             }
+            player.setOnErrorListener { _, _, _ ->
+                stopPlayback()
+                true
+            }
+            player.prepare()
             mediaPlayer = player
             _isPlayingUserAudio.value = true
+            player.start()
         } catch (e: Exception) {
             Log.e(TAG, "playUserRecording failed", e)
-            _isPlayingUserAudio.value = false
             stopPlayback()
         }
     }
 
     fun stopPlayback() {
-        try {
-            mediaPlayer?.stop()
-        } catch (_: Exception) {
-        }
-        try {
-            mediaPlayer?.release()
-        } catch (_: Exception) {
-        }
+        val player = mediaPlayer
         mediaPlayer = null
         _isPlayingUserAudio.value = false
+        if (player != null) {
+            try {
+                if (player.isPlaying) {
+                    player.stop()
+                }
+            } catch (_: Exception) {
+            }
+            try {
+                player.release()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun cleanupOldRecordings(keepCount: Int) {

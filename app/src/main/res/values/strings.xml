@@ -10,7 +10,10 @@
     <string name="grant_mic_permission">授权麦克风</string>
     <string name="play_standard_normal">常速示范</string>
     <string name="play_standard_slow">慢速精听</string>
+    <string name="play_standard_demo">标准示范</string>
+    <string name="stop_standard_demo">停止示范</string>
     <string name="play_user_recording">原音回放</string>
+    <string name="stop_user_recording">停止回放</string>
     <string name="start_recording">点击开始跟读录音</string>
     <string name="stop_recording">点击结束并评估</string>
     <string name="analyzing_audio">正在分析声母、韵母与声调…</string>

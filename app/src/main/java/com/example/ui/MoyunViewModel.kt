@@ -353,12 +353,20 @@ class MoyunViewModel(
     }
 
     fun playStandardDemo(overrideText: String? = null, slowOverride: Boolean? = null) {
+        if (overrideText == null && audioEngine.isSpeakingDemo.value) {
+            audioEngine.stopDemo()
+            return
+        }
         val text = overrideText ?: _studioState.value.activeItem?.text ?: return
         val slow = slowOverride ?: _studioState.value.slowDemoMode
         audioEngine.speakDemo(text, slowMode = slow)
     }
 
     fun playUserRecording() {
+        if (audioEngine.isPlayingUserAudio.value) {
+            audioEngine.stopPlayback()
+            return
+        }
         val file = _studioState.value.lastRecordingFile ?: return
         audioEngine.playUserRecording(file)
     }

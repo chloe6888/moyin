@@ -9,7 +9,7 @@
     <img alt="Jetpack Compose" src="https://img.shields.io/badge/UI-Jetpack%20Compose%20M3-2F4858?style=flat-square" />
     <img alt="Min SDK" src="https://img.shields.io/badge/minSdk-24%20(Android%207.0+)-C27D2C?style=flat-square" />
     <img alt="Target SDK" src="https://img.shields.io/badge/targetSdk-36-2F4858?style=flat-square" />
-    <a href="https://github.com/chloe6888/moyunzhengyin/releases"><img alt="Release" src="https://img.shields.io/badge/Version-v1.0.0-B83B2A?style=flat-square" /></a>
+    <a href="https://github.com/chloe6888/moyin/releases"><img alt="Release" src="https://img.shields.io/badge/Version-v1.1.0-B83B2A?style=flat-square" /></a>
     <img alt="License" src="https://img.shields.io/badge/License-MIT-2E6F5E?style=flat-square" />
   </p>
 
@@ -90,7 +90,7 @@
 
 - **语言与界面**：Kotlin + Jetpack Compose + Material Design 3 + 内置思源宋体（`Noto Serif SC`）与 `Plus Jakarta Sans`
 - **架构模式**：MVVM + 单向数据流（`ViewModel` + `StateFlow`）
-- **本地存储**：Room SQLite（当前 Schema v4，包含 `MIGRATION_1_2`、`MIGRATION_2_3`、`MIGRATION_3_4` 无损数据迁移）
+- **本地存储**：Room SQLite（当前 Schema v5，包含 `MIGRATION_1_2` ~ `MIGRATION_4_5` 无损数据迁移）
 - **音频引擎**：`MediaRecorder`（AAC 录音）+ `MediaPlayer`（本机回放）+ `TextToSpeech`（中文常速/慢速示范）
 - **海报分享**：Android `Bitmap` / `Canvas` 离屏高清渲染 + `FileProvider`（仅读写应用私有缓存目录，**无需申请任何存储权限**）
 
